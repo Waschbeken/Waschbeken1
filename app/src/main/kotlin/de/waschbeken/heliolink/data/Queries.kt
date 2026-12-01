@@ -5,6 +5,7 @@ import de.waschbeken.heliolink.core.BodyCheck
 import de.waschbeken.heliolink.core.NightVitals
 import de.waschbeken.heliolink.core.SleepAnalyzer
 import de.waschbeken.heliolink.core.SleepEditor
+import de.waschbeken.heliolink.core.SleepScore
 import de.waschbeken.heliolink.core.SleepSession
 import de.waschbeken.heliolink.core.SleepStage
 import de.waschbeken.heliolink.core.ValueSample
@@ -48,12 +49,42 @@ object Queries {
             from, to, zone.id, applyEdits, prefs.sleepTuning, prefs.sleepAlwaysEstimate, prefs.profile.sleepGoalMinutes, db.generation,
         )
         synchronized(nightsCache) { nightsCache[key] }?.let { return it }
-        val result = computeNights(db, from, to, zone, applyEdits)
+        val result = computeNights(db, from, to, zone, applyEdits, scoreWeights(db, zone))
         synchronized(nightsCache) { nightsCache[key] = result }
         return result
     }
 
-    private fun computeNights(db: HealthDb, from: LocalDate, to: LocalDate, zone: ZoneId, applyEdits: Boolean): Map<LocalDate, SleepSession> {
+    /** The weights of the score parts and what they depend on: the strap's scored nights and the sleep goal. */
+    private data class WeightsKey(val zone: String, val goal: Int, val generation: Long)
+
+    private var weightsCache: Pair<WeightsKey, SleepScore.Weights>? = null
+
+    /**
+     * How much each part of HelioLink's score counts, fitted to the nights of the last 120 days the
+     * strap scored itself (its own records, as the strap saw them). See [SleepScore.calibrate].
+     */
+    fun scoreWeights(db: HealthDb, zone: ZoneId): SleepScore.Weights {
+        val goal = db.prefs.profile.sleepGoalMinutes
+        val key = WeightsKey(zone.id, goal, db.generation)
+        synchronized(this) { weightsCache?.takeIf { it.first == key }?.let { return it.second } }
+        val today = LocalDate.now(zone)
+        val start = nightWindow(today.minusDays(120), zone).first
+        val end = nightWindow(today, zone).second
+        val scored = db.sleepRecords(start, end).filter { it.score != null }
+            .map { it.toSession().copy(goalMinutes = goal, zone = zone) }
+        val weights = SleepScore.calibrate(scored)
+        synchronized(this) { weightsCache = key to weights }
+        return weights
+    }
+
+    private fun computeNights(
+        db: HealthDb,
+        from: LocalDate,
+        to: LocalDate,
+        zone: ZoneId,
+        applyEdits: Boolean,
+        weights: SleepScore.Weights,
+    ): Map<LocalDate, SleepSession> {
         val prefs = db.prefs
         val tuning = prefs.sleepTuning
         val start = nightWindow(from, zone).first
@@ -72,7 +103,7 @@ object Queries {
                 ?.let { SleepEditor.ignoreShortAwake(it, tuning.ignoreAwakeMinutes) }
             val edit = edits[d.toEpochDay()]
             if (edit != null) night = SleepEditor.apply(night, edit, samples)
-            night?.let { out[d] = it.copy(goalMinutes = prefs.profile.sleepGoalMinutes) }
+            night?.let { out[d] = it.copy(goalMinutes = prefs.profile.sleepGoalMinutes, scoreWeights = weights, zone = zone) }
             d = d.plusDays(1)
         }
         return out

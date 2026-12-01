@@ -1,5 +1,10 @@
 # Was ist neu in HelioLink
 
+## 1.0.51
+- Schlaf-Score wie vom Strap: HelioLink bewertet jetzt dieselben Dinge wie Amazfit – Dauer, Tief- und REM-Anteil, Zeit wach im Bett, wie oft du aufgewacht bist, ob der Tiefschlaf am Stück kam und wann du eingeschlafen bist.
+- Wie viel jeder Teil zählt, lernt HelioLink aus deinen Nächten, die der Strap selbst bewertet hat. So liegt der Score auch für korrigierte Nächte und Nächte ohne Strap-Score nah an dem, was der Strap sagen würde.
+- Unter dem Score steht, wo die Nacht die meisten Punkte verloren hat. „Wie entsteht der Score?“ zeigt jeden Teil mit dem Wert der Nacht und wie genau die Schätzung den Strap trifft.
+
 ## 1.0.50
 - Training: „Training starten“ lässt sich zuklappen. Zugeklappt bleibt eine Zeile mit der gewählten Sportart und einem runden Start-Knopf.
 - Seiten gleiten beim Öffnen von rechts herein, die Tabs blenden weich ineinander. Wischst du aus der App zurück, zeigt neueres Android vorher den Startbildschirm.

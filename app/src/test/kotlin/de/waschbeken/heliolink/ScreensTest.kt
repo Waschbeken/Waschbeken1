@@ -138,6 +138,14 @@ class ScreensTest {
             .forEachIndexed { i, tab -> click(tab); shot("02-daten-${i + 1}-$tab") }
 
         open(Routes.SLEEP, "03-schlaf")
+        // what the score is made of (only with a night)
+        if (compose.onAllNodes(hasText("Wie entsteht der Score? ›")).fetchSemanticsNodes().isNotEmpty()) {
+            click("Wie entsteht der Score? ›")
+            compose.onNode(hasText("So entsteht der Score")).assertExists()
+            compose.onNode(hasText("Einschlafzeit")).assertExists()
+            compose.onNode(hasText("Kontinuität")).assertExists()
+            click("OK")
+        }
         periods("03-schlaf")
         open(Routes.TRAINING, "04-sport")
         // "Training starten" folded away: one line with the sport and a round start button.

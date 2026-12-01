@@ -324,7 +324,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.nightItems(
 ) {
     item {
         var explain by remember { mutableStateOf(false) }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), shape = RoundedCornerShape(24.dp)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
                     ProgressRing(n.score / 100f, scoreColor(n.score), Modifier.size(92.dp))
@@ -343,9 +347,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.nightItems(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (diff >= 0) Palette.Hrv else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // where the night lost the most points
+                    val losses = n.scoreParts.map { (name, points, max) -> name to max - points }.filter { it.second >= 3 }
+                        .sortedByDescending { it.second }.take(2)
                     Text(
-                        (if (n.strapScore != null) "Score vom Strap · HelioLink schätzt ${n.estimatedScore}\n" else "") +
-                            n.scoreParts.joinToString(" · ") { (name, points, max) -> "$name $points/$max" },
+                        when {
+                            n.strapScore != null -> "Score vom Strap · HelioLink schätzt ${n.estimatedScore}"
+                            n.scoreWeights.calibrated -> "Geschätzt wie vom Strap"
+                            else -> "Geschätzt von HelioLink"
+                        } + "\n" + if (losses.isEmpty()) "Kaum Abzug" else "Abzug: " + losses.joinToString(" · ") { (name, lost) -> "$name −$lost" },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -548,13 +558,23 @@ private fun RangeContent(r: RangeData, period: Period, goal: Int, onOpen: (Local
 
 
 @Composable
-private fun ExplainPart(name: String, part: Triple<String, Int, Int>?, text: String) {
-    Column {
+private fun ExplainPart(part: Triple<String, Int, Int>, value: String) {
+    val (name, points, max) = part
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text("${part?.second ?: 0} / ${part?.third ?: 0}", style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge)
+                Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("$points / $max", style = MaterialTheme.typography.titleSmall)
         }
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { if (max > 0) points / max.toFloat() else 0f },
+            modifier = Modifier.fillMaxWidth().height(4.dp),
+            color = scoreColor(if (max > 0) points * 100 / max else 0),
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            drawStopIndicator = {},
+        )
     }
 }
 
@@ -562,9 +582,19 @@ private fun ExplainPart(name: String, part: Triple<String, Int, Int>?, text: Str
 @Composable
 private fun ScoreExplanation(n: SleepSession, goal: Int, onDismiss: () -> Unit) {
     val parts = n.scoreParts
-    fun part(name: String) = parts.firstOrNull { it.first == name }
     fun share(stage: SleepStage) = if (n.asleepMinutes > 0) n.minutes(stage) * 100 / n.asleepMinutes else 0
-    val efficiency = n.asleepMinutes * 100 / n.durationMinutes.coerceAtLeast(1)
+    val sorted = n.stages.sortedBy { it.first }.map { it.second }
+    val onset = de.waschbeken.heliolink.core.SleepScore.onsetMinutes(n)?.let { (it + 18 * 60) % (24 * 60) }
+    val values = listOf(
+        "${formatHours(n.asleepMinutes)} · Ziel ${formatHours(goal)}",
+        "${share(SleepStage.DEEP)} % der Nacht",
+        "${share(SleepStage.REM)} % der Nacht",
+        "${n.asleepMinutes * 100 / n.durationMinutes.coerceAtLeast(1)} % der Zeit im Bett geschlafen",
+        "${de.waschbeken.heliolink.core.SleepScore.wakings(sorted)}× aufgewacht",
+        "Tiefschlaf am Stück Ø ${de.waschbeken.heliolink.core.SleepScore.deepStretch(sorted).roundToInt()} min",
+        onset?.let { "eingeschlafen %02d:%02d".format(it / 60, it % 60) } ?: "–",
+    )
+    val w = n.scoreWeights
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("So entsteht der Score") },
@@ -575,26 +605,25 @@ private fun ScoreExplanation(n: SleepSession, goal: Int, onDismiss: () -> Unit) 
             ) {
                 n.strapScore?.let { strap ->
                     Text("Score vom Strap: $strap", style = MaterialTheme.typography.titleMedium)
+                }
+                Column {
                     Text(
-                        "Den berechnet der Strap selbst nach Amazfits Formel. Sie ist nicht veröffentlicht; bekannt ist, dass sie " +
-                            "Dauer, Tief- und REM-Schlaf, Wachphasen und die Schlafenszeit einbezieht. Sehr langer oder sehr später " +
-                            "Schlaf gibt dort deutlich Abzug. Liefert der Strap einen Score, zeigt HelioLink diesen an.",
+                        if (n.strapScore != null) "HelioLink schätzt: ${n.estimatedScore}" else "Score: ${n.estimatedScore}",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        if (w.calibrated) {
+                            "Gewichtet wie der Strap – angelernt an ${w.nights} Nächten mit Strap-Score, im Schnitt " +
+                                "${(w.meanError ?: 0.0).roundToInt()} Punkte daneben."
+                        } else {
+                            "Feste Gewichte, bis ${de.waschbeken.heliolink.core.SleepScore.MIN_NIGHTS} Nächte mit Strap-Score da sind " +
+                                "(bisher ${w.nights})."
+                        },
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text("HelioLink-Schätzung: ${n.estimatedScore}", style = MaterialTheme.typography.titleMedium)
-                ExplainPart(
-                    "Dauer", part("Dauer"),
-                    "Volle Punkte ab deinem Schlafziel (${formatHours(goal)}), keine bei 3 Stunden darunter. Mehr als " +
-                        "1,5 Stunden über dem Ziel kostet bis zu 30 % – sehr langer Schlaf heißt meist Nachholen oder Erschöpfung. " +
-                        "Diese Nacht: ${formatHours(n.asleepMinutes)}.",
-                )
-                ExplainPart("Tief", part("Tief"), "Volle Punkte ab 20 % Tiefschlaf. Diese Nacht: ${share(SleepStage.DEEP)} %.")
-                ExplainPart("REM", part("REM"), "Volle Punkte ab 20 % REM-Schlaf. Diese Nacht: ${share(SleepStage.REM)} %.")
-                ExplainPart(
-                    "Ruhe", part("Ruhe"),
-                    "Wie viel der Zeit im Bett du geschlafen hast: volle Punkte ab 95 %, keine unter 75 %. Diese Nacht: $efficiency %.",
-                )
+                parts.forEachIndexed { i, part -> ExplainPart(part, values.getOrElse(i) { "" }) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },

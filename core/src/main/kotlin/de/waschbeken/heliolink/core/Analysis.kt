@@ -19,6 +19,10 @@ data class SleepSession(
     val edited: Boolean = false,
     /** The user's sleep goal; the estimated score measures the duration against it. */
     val goalMinutes: Int = 480,
+    /** How much each part of the estimated score counts, fitted to the strap's own scores (see [SleepScore]). */
+    val scoreWeights: SleepScore.Weights = SleepScore.Weights.DEFAULT,
+    /** Local time zone, for when you fell asleep. */
+    val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     fun minutes(stage: SleepStage) = stages.count { it.second == stage }
     val asleepMinutes get() = stages.count { it.second != SleepStage.AWAKE }
@@ -28,39 +32,16 @@ data class SleepSession(
     val score: Int get() = strapScore ?: estimatedScore
 
     /**
-     * 0–100 from duration, deep/REM share and interruptions. The duration counts most: all 55 points
-     * at the sleep goal, none at 3 hours below it – a short night cannot score high just because
-     * its phases look good. Much longer than the goal (more than 1.5 h) costs up to 30 % of the
-     * duration points: very long sleep usually means catching up or being worn out.
+     * 0–100 the way the strap scores a night: duration against the goal (a short night cannot score
+     * high just because its phases look good, a much longer one costs too), deep and REM share,
+     * time awake, how often you woke up, unbroken deep sleep and when you fell asleep. See [SleepScore].
      */
     val estimatedScore: Int
         get() = scoreParts.sumOf { it.second }.coerceIn(0, 100)
 
-    companion object {
-        /** Minutes above the sleep goal that still count as full duration. */
-        const val OVERSLEEP_GRACE = 90
-    }
-
-    /** The parts of [estimatedScore]: (name, points, of maximum), e.g. ("Dauer", 26, 55). */
+    /** The parts of [estimatedScore]: (name, points, of maximum), e.g. ("Dauer", 30, 45). */
     val scoreParts: List<Triple<String, Int, Int>>
-        get() {
-            if (asleepMinutes == 0) return emptyList()
-            val short = (goalMinutes - asleepMinutes).coerceAtLeast(0)
-            val over = (asleepMinutes - goalMinutes - OVERSLEEP_GRACE).coerceAtLeast(0)
-            val durationScore = ((1 - short / 180.0).coerceAtLeast(0.0) - (over / 240.0).coerceAtMost(1.0) * 0.3) * 55
-            val deepShare = minutes(SleepStage.DEEP).toDouble() / asleepMinutes
-            val remShare = minutes(SleepStage.REM).toDouble() / asleepMinutes
-            val deepScore = (deepShare / 0.2).coerceAtMost(1.0) * 15
-            val remScore = (remShare / 0.2).coerceAtMost(1.0) * 15
-            val efficiency = asleepMinutes.toDouble() / durationMinutes.coerceAtLeast(1)
-            val efficiencyScore = ((efficiency - 0.75) / 0.2).coerceIn(0.0, 1.0) * 15
-            return listOf(
-                Triple("Dauer", durationScore.roundToInt(), 55),
-                Triple("Tief", deepScore.roundToInt(), 15),
-                Triple("REM", remScore.roundToInt(), 15),
-                Triple("Ruhe", efficiencyScore.roundToInt(), 15),
-            )
-        }
+        get() = SleepScore.parts(this)
 }
 
 object SleepAnalyzer {
