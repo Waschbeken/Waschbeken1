@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.ReminderReceiverTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-01T06:53:37.866Z" hostname="runnervm3lb7s" time="0.195">
+  <properties/>
+  <testcase name="plansTheNextReminder" classname="de.waschbeken.heliolink.ReminderReceiverTest" time="0.049"/>
+  <testcase name="dueReminderNotifiesAndDoneAddsAnEntry" classname="de.waschbeken.heliolink.ReminderReceiverTest" time="0.115"/>
+  <testcase name="muchTooLateIsLeftOut" classname="de.waschbeken.heliolink.ReminderReceiverTest" time="0.031"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Intent = Intent { act=de.waschbeken.heliolink.REMINDER_DONE cmp=de.waschbeken.heliolink.debug/de.waschbeken.heliolink.service.ReminderReceiver (has extras) }; Matching wrappers: [Wrapper[receiver=[de.waschbeken.heliolink.service.ReminderReceiver@45f18918], context=[android.app.ContextImpl@48507571], intentFilter=[android.content.IntentFilter@2bee8f3e]]]
+]]></system-err>
+</testsuite>

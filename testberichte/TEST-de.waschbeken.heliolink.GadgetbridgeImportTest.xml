@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.GadgetbridgeImportTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-01T06:53:31.747Z" hostname="runnervm3lb7s" time="0.266">
+  <properties/>
+  <testcase name="takesOverStrapAndHistory" classname="de.waschbeken.heliolink.GadgetbridgeImportTest" time="0.152"/>
+  <testcase name="withoutKeyTheDataStillComes" classname="de.waschbeken.heliolink.GadgetbridgeImportTest" time="0.078"/>
+  <testcase name="exportWithoutDatabaseIsRefused" classname="de.waschbeken.heliolink.GadgetbridgeImportTest" time="0.036"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
