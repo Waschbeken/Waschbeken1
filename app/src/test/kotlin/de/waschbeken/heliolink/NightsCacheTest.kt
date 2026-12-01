@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.waschbeken.heliolink.core.SleepEdit
 import de.waschbeken.heliolink.data.Queries
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
@@ -41,5 +42,27 @@ class NightsCacheTest {
         val after = Queries.nights(app.db, today.minusDays(5), today, zone)
         assertNotSame(before, after)
         assertTrue(after.values.all { it.goalMinutes == 420 })
+    }
+
+    /** The score parts are weighted like the strap's own scores, and every night carries those weights. */
+    @Test
+    fun scoreLearnsFromStrapNights() {
+        DemoData.fill(app.db, days = 12)
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val weights = Queries.scoreWeights(app.db, zone)
+        assertTrue(weights.calibrated)
+        assertNotNull(weights.meanError)
+        val nights = Queries.nights(app.db, today.minusDays(8), today, zone)
+        assertTrue(nights.values.isNotEmpty())
+        assertTrue(nights.values.all { it.scoreWeights == weights })
+        // a corrected night has no strap score any more: it gets the learned estimate
+        val yesterday = today.minusDays(1)
+        val night = nights.getValue(yesterday)
+        app.db.saveSleepEdit(SleepEdit(yesterday.toEpochDay(), night.start + 600, night.end))
+        val edited = Queries.nights(app.db, yesterday, yesterday, zone).getValue(yesterday)
+        assertNull(edited.strapScore)
+        assertEquals(edited.estimatedScore, edited.score)
+        assertTrue(edited.scoreWeights.calibrated)
     }
 }

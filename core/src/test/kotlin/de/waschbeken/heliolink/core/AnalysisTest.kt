@@ -47,14 +47,17 @@ class AnalysisTest {
 }
 
 class SleepScoreTest {
-    private fun night(asleep: Int, deep: Int, rem: Int, awake: Int, goal: Int): SleepSession {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private val evening = LocalDate.of(2026, 11, 2).atTime(23, 0).atZone(zone).toEpochSecond()
+
+    private fun night(asleep: Int, deep: Int, rem: Int, awake: Int, goal: Int, start: Long = evening): SleepSession {
         val stages = ArrayList<Pair<Long, SleepStage>>()
-        var t = 0L
+        var t = start
         repeat(deep) { stages += t to SleepStage.DEEP; t += 60 }
         repeat(rem) { stages += t to SleepStage.REM; t += 60 }
         repeat(asleep - deep - rem) { stages += t to SleepStage.LIGHT; t += 60 }
         repeat(awake) { stages += t to SleepStage.AWAKE; t += 60 }
-        return SleepSession(0, t, stages, null, null, estimated = true, goalMinutes = goal)
+        return SleepSession(start, t, stages, null, null, estimated = true, goalMinutes = goal, zone = zone)
     }
 
     @Test
@@ -74,10 +77,114 @@ class SleepScoreTest {
     fun veryLongNightLosesDurationPoints() {
         // 12:16 h with a goal of 7:30: 10 % deep, 32 % REM, hardly awake
         val n = night(736, 77, 239, 5, 450)
-        val duration = n.scoreParts.first { it.first == "Dauer" }.second
-        assertTrue(duration in 40..44, "Dauer $duration")
-        assertTrue(n.score in 78..82, "score ${n.score}")
+        val duration = n.scoreParts.first { it.first == "Dauer" }
+        assertTrue(duration.second in 36..40, "Dauer $duration")
+        assertTrue(n.score in 78..84, "score ${n.score}")
         // up to 1.5 h above the goal still counts fully
-        assertTrue(night(540, 100, 110, 10, 450).scoreParts.first().second == 55)
+        val full = night(540, 100, 110, 10, 450).scoreParts.first()
+        assertEquals(full.third, full.second)
+    }
+
+    @Test
+    fun partsAddUpToTheScore() {
+        val n = night(420, 80, 90, 20, 450)
+        assertEquals(SleepScore.factors.size, n.scoreParts.size)
+        assertEquals(n.estimatedScore, n.scoreParts.sumOf { it.second })
+        assertEquals(100, n.scoreParts.sumOf { it.third })
+    }
+
+    @Test
+    fun countsWakingsInsideTheNightOnly() {
+        val a = SleepStage.AWAKE
+        val l = SleepStage.LIGHT
+        val d = SleepStage.DEEP
+        // awake before falling asleep and after waking up does not count
+        assertEquals(2, SleepScore.wakings(listOf(a, l, l, a, a, l, d, d, a, l, a)))
+        assertEquals(0, SleepScore.wakings(listOf(a, a, l, l, a)))
+    }
+
+    @Test
+    fun deepStretchToleratesOneMinuteBreaks() {
+        val l = SleepStage.LIGHT
+        val d = SleepStage.DEEP
+        // 3 deep, 1 light, 2 deep = one stretch of 6; two light end it; then 1 deep
+        assertEquals(3.5, SleepScore.deepStretch(listOf(d, d, d, l, d, d, l, l, d)), 1e-9)
+        assertEquals(0.0, SleepScore.deepStretch(listOf(l, l)), 1e-9)
+    }
+
+    @Test
+    fun brokenNightScoresLowerThanCalmOne() {
+        val calm = night(450, 90, 90, 10, 450)
+        // the same minutes, but awake six times in between and deep sleep in small pieces
+        val stages = ArrayList<Pair<Long, SleepStage>>()
+        var t = evening
+        repeat(6) {
+            repeat(15) { stages += t to SleepStage.DEEP; t += 60 }
+            repeat(15) { stages += t to SleepStage.REM; t += 60 }
+            repeat(45) { stages += t to SleepStage.LIGHT; t += 60 }
+            repeat(2) { stages += t to SleepStage.AWAKE; t += 60 }
+        }
+        val broken = SleepSession(evening, t, stages, null, null, goalMinutes = 450, zone = zone)
+        assertTrue(broken.score < calm.score - 5, "broken ${broken.score} calm ${calm.score}")
+        assertTrue(broken.scoreParts.first { it.first == "Wachphasen" }.second < 7)
+    }
+
+    @Test
+    fun lateNightCostsPoints() {
+        val early = night(450, 90, 90, 10, 450)
+        val late = night(450, 90, 90, 10, 450, start = evening + 3 * 3600) // 02:00
+        assertTrue(late.score < early.score, "late ${late.score} early ${early.score}")
+        assertEquals("Einschlafzeit", late.scoreParts.last().first)
+        assertTrue(late.scoreParts.last().second < late.scoreParts.last().third)
+    }
+
+    /** Nights that differ in length, phases, wakings and bedtime. */
+    private fun varied(random: kotlin.random.Random): SleepSession {
+        val stages = ArrayList<Pair<Long, SleepStage>>()
+        val start = evening + random.nextInt(-90, 200) * 60L
+        var t = start
+        val blocks = random.nextInt(3, 7)
+        repeat(blocks) {
+            repeat(random.nextInt(5, 35)) { stages += t to SleepStage.DEEP; t += 60 }
+            repeat(random.nextInt(30, 80)) { stages += t to SleepStage.LIGHT; t += 60 }
+            repeat(random.nextInt(5, 30)) { stages += t to SleepStage.REM; t += 60 }
+            if (random.nextInt(3) > 0) repeat(random.nextInt(1, 25)) { stages += t to SleepStage.AWAKE; t += 60 }
+        }
+        return SleepSession(start, t, stages, null, null, goalMinutes = 450, zone = zone)
+    }
+
+    @Test
+    fun learnsTheStrapsWeighting() {
+        val random = kotlin.random.Random(7)
+        // a strap that cares more about duration and less about REM than the defaults
+        val strap = listOf(65.0, 10.0, 3.0, 8.0, 5.0, 4.0, 5.0)
+        val nights = (0 until 40).map {
+            val n = varied(random)
+            val f = SleepScore.features(n)
+            val score = (strap.indices.sumOf { strap[it] * f[it] } + random.nextDouble(-2.0, 2.0)).toInt().coerceIn(1, 100)
+            n.copy(strapScore = score)
+        }
+        val weights = SleepScore.calibrate(nights)
+        assertTrue(weights.calibrated)
+        assertEquals(40, weights.nights)
+        assertTrue(weights.values.all { it >= 0.0 })
+        val error = assertNotNull(weights.meanError)
+        val before = nights.map { kotlin.math.abs(it.estimatedScore - it.strapScore!!) }.average()
+        val after = nights.map { kotlin.math.abs(it.copy(scoreWeights = weights).estimatedScore - it.strapScore!!) }.average()
+        assertTrue(error < 4.0, "mean error $error")
+        assertTrue(after < before, "after $after before $before")
+        // duration counts more than with the defaults, REM less
+        assertTrue(weights.values[0] > 50.0, "Dauer ${weights.values[0]}")
+        assertTrue(weights.values[2] < 12.0, "REM ${weights.values[2]}")
+    }
+
+    @Test
+    fun fewStrapNightsKeepTheDefaults() {
+        val random = kotlin.random.Random(3)
+        val nights = (0 until 3).map { varied(random).copy(strapScore = 80) }
+        val weights = SleepScore.calibrate(nights)
+        assertTrue(!weights.calibrated)
+        assertEquals(3, weights.nights)
+        assertEquals(SleepScore.Weights.DEFAULT.values, weights.values)
     }
 }
