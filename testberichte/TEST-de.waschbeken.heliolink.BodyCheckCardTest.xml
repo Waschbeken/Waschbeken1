@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.BodyCheckCardTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-07T14:23:03.868Z" hostname="runnervm5g69j" time="3.729">
+  <properties/>
+  <testcase name="foldsAndRemembers" classname="de.waschbeken.heliolink.BodyCheckCardTest" time="3.729"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

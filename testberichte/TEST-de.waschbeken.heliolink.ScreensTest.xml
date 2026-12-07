@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.ScreensTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-07T14:23:14.944Z" hostname="runnervm5g69j" time="410.923">
+  <properties/>
+  <testcase name="darkTheme" classname="de.waschbeken.heliolink.ScreensTest" time="22.685"/>
+  <testcase name="emptyDatabase" classname="de.waschbeken.heliolink.ScreensTest" time="183.009"/>
+  <testcase name="largeFont" classname="de.waschbeken.heliolink.ScreensTest" time="11.276"/>
+  <testcase name="demoData" classname="de.waschbeken.heliolink.ScreensTest" time="193.953"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

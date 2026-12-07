@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.RemindersUiTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-07T14:23:14.302Z" hostname="runnervm5g69j" time="0.636">
+  <properties/>
+  <testcase name="createRepeatingReminder" classname="de.waschbeken.heliolink.RemindersUiTest" time="0.636"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

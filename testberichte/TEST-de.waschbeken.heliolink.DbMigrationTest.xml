@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.DbMigrationTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-07T14:23:07.682Z" hostname="runnervm5g69j" time="1.327">
+  <properties/>
+  <testcase name="upgradeFromFirstVersionEqualsFreshInstall" classname="de.waschbeken.heliolink.DbMigrationTest" time="1.264"/>
+  <testcase name="version9GetsRoutes" classname="de.waschbeken.heliolink.DbMigrationTest" time="0.062"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

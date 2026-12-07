@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.TapTestDialogTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-07T14:30:05.954Z" hostname="runnervm5g69j" time="0.921">
+  <properties/>
+  <testcase name="findsWhatOnlyComesWhileTapping" classname="de.waschbeken.heliolink.TapTestDialogTest" time="0.234"/>
+  <testcase name="withoutTheControlTheResultIsUncertain" classname="de.waschbeken.heliolink.TapTestDialogTest" time="0.167"/>
+  <testcase name="preparationThatNeverFinishesIsReported" classname="de.waschbeken.heliolink.TapTestDialogTest" time="0.52"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

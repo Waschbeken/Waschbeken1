@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.StrapConnectionTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-07T14:30:05.873Z" hostname="runnervm5g69j" time="0.079">
+  <properties/>
+  <testcase name="restartReplacesTheStaleLink" classname="de.waschbeken.heliolink.StrapConnectionTest" time="0.058"/>
+  <testcase name="recognisesTheBluetoothServiceGone" classname="de.waschbeken.heliolink.StrapConnectionTest" time="0.021"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
