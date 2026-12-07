@@ -75,6 +75,9 @@ class StrapConnection(
     private var closedByUser = false
     private var reconnectAttempt = 0
     private var lastFetchActivity = 0L
+    /** Syncs in a row that got no answer; two mean the link is dead even if Android still calls it connected. */
+    private var silentSyncs = 0
+    private var lastRestart = 0L
     private var info = DeviceInfo()
 
     // ------------------------------------------------------------------ tap test
@@ -109,6 +112,11 @@ class StrapConnection(
         override fun run() {
             if (protocol.isSyncing && System.currentTimeMillis() - lastFetchActivity > 30_000) {
                 protocol.abortSync("Zeitüberschreitung beim Abruf")
+                silentSyncs++
+                if (silentSyncs >= 2) {
+                    restart("Strap antwortet nicht – verbinde neu")
+                    return
+                }
             }
             handler.postDelayed(this, 5_000)
         }
@@ -119,6 +127,43 @@ class StrapConnection(
         reconnectAttempt = 0
         handler.removeCallbacks(reconnectRunnable)
         if (gatt == null) openGatt(autoConnect = false)
+    }
+
+    /**
+     * Throws the current link away and connects anew. Needed after the phone's Bluetooth restarted
+     * (switched off and on, or crashed): the old link then neither works nor reports that it is
+     * gone, so [connect] would see it and do nothing, and every sync would wait in vain.
+     */
+    fun restart(reason: String) {
+        if (closedByUser) return
+        listener.onEvent(StrapEvent.Log(reason))
+        handler.removeCallbacks(reconnectRunnable)
+        handler.removeCallbacks(fetchWatchdog)
+        protocol.abortSync(reason)
+        val old = gatt
+        gatt = null
+        resetQueue()
+        // the old link may belong to a Bluetooth service that is gone: closing it can fail too
+        try {
+            old?.disconnect()
+        } catch (_: Exception) {
+        }
+        try {
+            old?.close()
+        } catch (_: Exception) {
+        }
+        silentSyncs = 0
+        setState(LinkState.DISCONNECTED, reason)
+        // Bluetooth that keeps failing right after a restart gets the usual growing pauses instead.
+        val now = System.currentTimeMillis()
+        if (now - lastRestart < 10_000) {
+            lastRestart = now
+            scheduleReconnect()
+            return
+        }
+        lastRestart = now
+        reconnectAttempt = 0
+        openGatt(autoConnect = false)
     }
 
     fun close() {
@@ -154,7 +199,16 @@ class StrapConnection(
             return
         }
         setState(LinkState.CONNECTING, if (autoConnect) "Warte auf Strap…" else null)
-        gatt = device.connectGatt(context, autoConnect, callback, BluetoothDevice.TRANSPORT_LE)
+        gatt = try {
+            device.connectGatt(context, autoConnect, callback, BluetoothDevice.TRANSPORT_LE)
+        } catch (e: RuntimeException) {
+            // Bluetooth is just restarting
+            null
+        }
+        if (gatt == null) {
+            setState(LinkState.DISCONNECTED, "Bluetooth antwortet nicht")
+            scheduleReconnect()
+        }
     }
 
     private fun scheduleReconnect() {
@@ -179,6 +233,7 @@ class StrapConnection(
             }
             is StrapEvent.Ready -> {
                 reconnectAttempt = 0
+                silentSyncs = 0
                 setState(LinkState.READY, null)
             }
             is StrapEvent.SyncProgress -> lastFetchActivity = System.currentTimeMillis()
@@ -335,10 +390,12 @@ class StrapConnection(
             Uuids.CHUNKED_READ -> protocol.onChunkedNotification(value)
             Uuids.FETCH_CONTROL -> {
                 lastFetchActivity = System.currentTimeMillis()
+                silentSyncs = 0
                 protocol.onFetchControlNotification(value)
             }
             Uuids.FETCH_DATA -> {
                 lastFetchActivity = System.currentTimeMillis()
+                silentSyncs = 0
                 protocol.onFetchDataNotification(value)
             }
             Uuids.HEART_RATE_MEASUREMENT -> protocol.onHeartRateMeasurement(value)
@@ -419,3 +476,6 @@ class StrapConnection(
         }
     }
 }
+
+/** Whether [e] says the phone's Bluetooth service is gone (it crashed or restarted). */
+fun isBluetoothGone(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(5).any { it is android.os.DeadObjectException }
