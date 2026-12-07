@@ -168,6 +168,11 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
                 try {
                     super.dispatchMessage(msg)
                 } catch (e: Exception) {
+                    if (de.waschbeken.heliolink.ble.isBluetoothGone(e)) {
+                        // The link belongs to a Bluetooth service that no longer exists: start a fresh one.
+                        post { connection?.restart("Bluetooth des Handys wurde neu gestartet – verbinde neu") }
+                        return
+                    }
                     repo.log("Fehler abgefangen: ${e.javaClass.simpleName}: ${e.message}")
                     de.waschbeken.heliolink.data.CrashReporter.nonFatal(this@StrapService, e)
                 }
@@ -214,15 +219,16 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         return START_STICKY
     }
 
-    /** Bluetooth switched back on: connect right away instead of after the next retry (up to a minute). */
+    /**
+     * Bluetooth switched off or on. The old link does not survive it, even when Android does not
+     * report it as lost: throw it away and connect afresh as soon as Bluetooth is back.
+     */
     private val bluetoothReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val on = intent.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1) == android.bluetooth.BluetoothAdapter.STATE_ON
-            if (on && !prefs.connectionPaused) {
-                handler.post {
-                    repo.log("Bluetooth ist wieder an – verbinde")
-                    connection?.connect()
-                }
+            if (prefs.connectionPaused) return
+            when (intent.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1)) {
+                android.bluetooth.BluetoothAdapter.STATE_ON -> handler.post { connection?.restart("Bluetooth ist wieder an – verbinde") }
+                android.bluetooth.BluetoothAdapter.STATE_OFF -> handler.post { connection?.restart("Bluetooth ist aus") }
             }
         }
     }
