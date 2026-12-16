@@ -2,6 +2,9 @@ package de.waschbeken.heliolink.data
 
 import de.waschbeken.heliolink.core.ActivitySample
 import de.waschbeken.heliolink.core.BodyCheck
+import de.waschbeken.heliolink.core.DayComparison
+import de.waschbeken.heliolink.core.OnsetEstimator
+import de.waschbeken.heliolink.core.RestPulse
 import de.waschbeken.heliolink.core.NightVitals
 import de.waschbeken.heliolink.core.SleepAnalyzer
 import de.waschbeken.heliolink.core.SleepEditor
@@ -239,6 +242,8 @@ object Queries {
         val from = today.minusDays(days)
         val tags = HashMap<Long, MutableSet<String>>()
         db.sleepTags(from.toEpochDay(), today.toEpochDay()).forEach { (day, set) -> tags.getOrPut(day) { HashSet() } += set }
+        // a day tag counts for the night after the day
+        db.dayTags(from.minusDays(1).toEpochDay(), today.toEpochDay()).forEach { t -> tags.getOrPut(t.day + 1) { HashSet() } += t.tag }
         // quick entries count for the night that follows them
         db.events(from.minusDays(1).atStartOfDay(zone).toEpochSecond(), today.plusDays(1).atStartOfDay(zone).toEpochSecond()).forEach { e ->
             tags.getOrPut(nightOfEvent(e.timestamp, zone).toEpochDay()) { HashSet() } += e.tag
@@ -257,6 +262,54 @@ object Queries {
             )
         }
         return out.sortedByDescending { kotlin.math.abs(it.scoreWith - it.scoreWithout) }
+    }
+
+    /**
+     * Per day from [from] to [to]: the pulse at rest while awake and the stress of the day, and the
+     * night after it – score, length, deep sleep, HRV and pulse in sleep. For comparing tagged days.
+     */
+    fun dayStats(db: HealthDb, from: LocalDate, to: LocalDate, zone: ZoneId): Map<LocalDate, Map<DayComparison.Measure, Double>> {
+        val start = from.atStartOfDay(zone).toEpochSecond()
+        val end = to.plusDays(1).atStartOfDay(zone).toEpochSecond()
+        fun dayOf(ts: Long) = Instant.ofEpochSecond(ts).atZone(zone).toLocalDate()
+        val rest = RestPulse.restMinutes(db.activity(start, end)).groupBy { dayOf(it.timestamp) }
+        val stress = db.stress(start, end).groupBy { dayOf(it.timestamp) }
+        val nights = nights(db, from.plusDays(1), to.plusDays(1), zone)
+        val hrv = db.values(HealthDb.HRV, nightWindow(from.plusDays(1), zone).first, nightWindow(to.plusDays(1), zone).second)
+        val out = LinkedHashMap<LocalDate, Map<DayComparison.Measure, Double>>()
+        var d = from
+        while (!d.isAfter(to)) {
+            val m = HashMap<DayComparison.Measure, Double>()
+            rest[d]?.takeIf { it.size >= 30 }?.let { m[DayComparison.Measure.REST_PULSE] = it.map { s -> s.heartRate }.average() }
+            stress[d]?.takeIf { it.size >= 5 }?.let { m[DayComparison.Measure.STRESS] = it.map { s -> s.stress }.average() }
+            nights[d.plusDays(1)]?.let { n ->
+                m[DayComparison.Measure.SLEEP_SCORE] = n.score.toDouble()
+                m[DayComparison.Measure.SLEEP_MINUTES] = n.asleepMinutes.toDouble()
+                if (n.asleepMinutes > 0) m[DayComparison.Measure.DEEP] = n.minutes(SleepStage.DEEP) * 100.0 / n.asleepMinutes
+                n.avgHeartRate?.let { m[DayComparison.Measure.NIGHT_PULSE] = it.toDouble() }
+                hrvOfDay(hrv, n, d.plusDays(1), zone)?.let { m[DayComparison.Measure.NIGHT_HRV] = it }
+            }
+            if (m.isNotEmpty()) out[d] = m
+            d = d.plusDays(1)
+        }
+        return out
+    }
+
+    /** What the page of a day tag shows: the day's minutes, your usual pulse at rest and the guessed start. */
+    class OnsetGuess(val samples: List<ActivitySample>, val baseline: Double?, val onset: OnsetEstimator.Onset?, val from: Long, val to: Long)
+
+    /**
+     * Guesses when what was done on [day] began: from 05:00 that day until 03:00 the next (or now),
+     * against the median pulse at rest of the seven days before.
+     */
+    fun guessOnset(db: HealthDb, day: LocalDate, zone: ZoneId): OnsetGuess {
+        val from = day.atTime(5, 0).atZone(zone).toEpochSecond()
+        val to = minOf(day.plusDays(1).atTime(3, 0).atZone(zone).toEpochSecond(), System.currentTimeMillis() / 1000)
+        val before = RestPulse.restMinutes(db.activity(day.minusDays(7).atStartOfDay(zone).toEpochSecond(), day.atStartOfDay(zone).toEpochSecond()))
+        val baseline = RestPulse.median(before.map { it.heartRate.toDouble() }).takeIf { before.size >= 60 }
+        val samples = db.activity(from, maxOf(from, to))
+        val onset = baseline?.let { OnsetEstimator.estimate(samples, it, from, to) }
+        return OnsetGuess(samples, baseline, onset, from, to)
     }
 
     /** Average per day of a value table, null for days without values. */

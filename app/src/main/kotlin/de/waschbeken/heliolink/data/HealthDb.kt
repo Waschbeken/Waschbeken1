@@ -7,6 +7,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import de.waschbeken.heliolink.core.ActivitySample
+import de.waschbeken.heliolink.core.DayTag
 import de.waschbeken.heliolink.core.PaiSample
 import de.waschbeken.heliolink.core.StrapAlarm
 import de.waschbeken.heliolink.core.SleepEdit
@@ -164,6 +165,40 @@ class HealthDb(private val context: Context, name: String = DB_NAME) : SQLiteOpe
         } else {
             writableDatabase.delete("sleep_tag", "night = ? AND tag = ?", arrayOf(night.toString(), tag))
         }
+    }
+
+    // ------------------------------------------------------------------ day tags
+
+    /** What was done on the days (epoch days) [fromDay]..[toDay] without a time. */
+    fun dayTags(fromDay: Long, toDay: Long): List<DayTag> {
+        val out = ArrayList<DayTag>()
+        readableDatabase.rawQuery(
+            "SELECT day, tag, start FROM day_tag WHERE day >= ? AND day <= ? ORDER BY day, tag",
+            arrayOf(fromDay.toString(), toDay.toString()),
+        ).use { c ->
+            while (c.moveToNext()) out += DayTag(c.getLong(0), c.getString(1), if (c.isNull(2)) null else c.getLong(2))
+        }
+        return out
+    }
+
+    fun setDayTag(day: Long, tag: String, on: Boolean) {
+        if (on) {
+            val cv = ContentValues()
+            cv.put("day", day)
+            cv.put("tag", tag)
+            writableDatabase.insertWithOnConflict("day_tag", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+        } else {
+            writableDatabase.delete("day_tag", "day = ? AND tag = ?", arrayOf(day.toString(), tag))
+        }
+        changed()
+    }
+
+    /** When it began (epoch seconds), or null for "only the day is known". */
+    fun setDayTagStart(day: Long, tag: String, start: Long?) {
+        val cv = ContentValues()
+        if (start == null) cv.putNull("start") else cv.put("start", start)
+        writableDatabase.update("day_tag", cv, "day = ? AND tag = ?", arrayOf(day.toString(), tag))
+        changed()
     }
 
     // ------------------------------------------------------------------ sleep corrections
@@ -452,7 +487,7 @@ class HealthDb(private val context: Context, name: String = DB_NAME) : SQLiteOpe
         private val VALUE_TABLES = setOf(SPO2, RESTING_HR, HRV, TEMPERATURE, RESPIRATION, BATTERY, SDNN)
         private val ALL_TABLES = listOf(
             "activity", "stress", "workout", "workout_hr", "workout_track", "sleep_record", SPO2, RESTING_HR, HRV, "hr",
-            "pai", TEMPERATURE, RESPIRATION, BATTERY, "alarm", "sleep_edit", "sleep_tag", "event", "rhythm", SDNN, "odi", "feeling",
+            "pai", TEMPERATURE, RESPIRATION, BATTERY, "alarm", "sleep_edit", "sleep_tag", "day_tag", "event", "rhythm", SDNN, "odi", "feeling",
         )
     }
 

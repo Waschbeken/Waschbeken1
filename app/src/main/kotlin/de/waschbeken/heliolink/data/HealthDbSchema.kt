@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteDatabase
  * never drop and recreate, or the data would be gone.
  */
 internal object HealthDbSchema {
-    const val VERSION = 10
+    const val VERSION = 11
 
     fun create(db: SQLiteDatabase) {
         db.execSQL(
@@ -36,6 +36,7 @@ internal object HealthDbSchema {
         if (oldVersion < 8) v8(db)
         if (oldVersion < 9) v9(db)
         if (oldVersion < 10) v10(db)
+        if (oldVersion < 11) v11(db)
     }
 
     /** Version 2: sleep records with stages, SpO2, resting heart rate and HRV. */
@@ -105,5 +106,10 @@ internal object HealthDbSchema {
         db.execSQL("ALTER TABLE workout ADD COLUMN distance INTEGER")
         db.execSQL("CREATE TABLE IF NOT EXISTS workout_track (workout INTEGER, ts INTEGER, lat REAL, lon REAL, alt REAL, acc REAL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS workout_track_idx ON workout_track (workout, ts)")
+    }
+
+    /** Version 11: what you did on a day without a time ("heute gekifft"), with when it began once known. */
+    private fun v11(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS day_tag (day INTEGER, tag TEXT, start INTEGER, PRIMARY KEY (day, tag))")
     }
 }

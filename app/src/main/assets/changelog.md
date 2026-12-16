@@ -1,5 +1,11 @@
 # Was ist neu in HelioLink
 
+## 1.0.53
+- Einträge für den ganzen Tag, ohne Uhrzeit: Unter „Schnell eintragen“ bei „Wann“ auf „Ganzer Tag“ tippen (heute oder gestern), dann z. B. „Gekifft“ oder einen anderen Knopf.
+- Ein Tipp auf den Eintrag zeigt die Unterschiede: Puls in Ruhe und Stress an dem Tag, Schlaf-Score, Schlafdauer, Tiefschlaf, HRV und Puls in der Nacht danach – gegen deine üblichen Tage und, wenn es öfter vorkam, gegen den Schnitt aller Tage damit.
+- „Beginn schätzen“ sucht, ab wann dein Puls in Ruhe deutlich über deinem üblichen lag, zeigt es im Verlauf des Tages und übernimmt die Uhrzeit auf Wunsch. Bewegung zählt dabei nicht mit.
+- Tages-Einträge zählen auch bei der Auswertung im Schlaf-Tagebuch für die folgende Nacht.
+
 ## 1.0.52
 - Verbindung: Nach dem Aus- und Einschalten von Bluetooth hing die App an der alten, toten Verbindung – jede Synchronisierung brach mit „Zeitüberschreitung“ ab, bis die App neu gestartet wurde. Jetzt baut sie die Verbindung frisch auf, sobald Bluetooth wieder an ist.
 - Startet das Bluetooth des Handys neu oder antwortet der Strap zweimal hintereinander nicht, verbindet HelioLink sich von selbst neu.

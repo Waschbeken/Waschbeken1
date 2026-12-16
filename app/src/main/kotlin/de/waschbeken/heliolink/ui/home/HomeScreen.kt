@@ -262,7 +262,13 @@ fun HomeScreen(nav: NavHostController) {
                         controller?.setLiveHeartRate(it)
                     }
                 }
-                item { de.waschbeken.heliolink.ui.events.QuickEntryCard(state.dataVersion, onShowAll = { nav.navigate(Routes.ENTRIES) }) }
+                item {
+                    de.waschbeken.heliolink.ui.events.QuickEntryCard(
+                        state.dataVersion,
+                        onShowAll = { nav.navigate(Routes.ENTRIES) },
+                        onOpenDayTag = { day, tag -> nav.navigate(Routes.dayTag(day.toEpochDay(), tag)) },
+                    )
+                }
                 item { de.waschbeken.heliolink.ui.progress.GoalsSummaryCard(state.dataVersion) { nav.navigate(Routes.PROGRESS) } }
                 if (d != null) {
                     item {

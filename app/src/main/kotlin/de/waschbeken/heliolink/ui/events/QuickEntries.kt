@@ -169,7 +169,12 @@ fun CollapsibleTagPicker(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun QuickEntryCard(dataVersion: Int, helpers: @Composable () -> Unit = {}, onShowAll: (() -> Unit)? = null) {
+fun QuickEntryCard(
+    dataVersion: Int,
+    helpers: @Composable () -> Unit = {},
+    onShowAll: (() -> Unit)? = null,
+    onOpenDayTag: (LocalDate, String) -> Unit = { _, _ -> },
+) {
     val context = LocalContext.current
     val app = context.app
     val scope = rememberCoroutineScope()
@@ -181,6 +186,10 @@ fun QuickEntryCard(dataVersion: Int, helpers: @Composable () -> Unit = {}, onSho
     val events by dbValue(dataVersion, reload, today) {
         it.events(today.atStartOfDay(zone).toEpochSecond(), today.plusDays(1).atStartOfDay(zone).toEpochSecond())
     }
+    val dayTags by dbValue(dataVersion, reload, today) { it.dayTags(today.toEpochDay(), today.toEpochDay()) }
+    // A whole day without a time ("heute gekifft"): the day the next entry is for; null = with a time.
+    var wholeDay by remember { mutableStateOf<LocalDate?>(null) }
+    var dayMenu by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     // Time for the next entry; null = now.
@@ -191,6 +200,16 @@ fun QuickEntryCard(dataVersion: Int, helpers: @Composable () -> Unit = {}, onSho
 
     fun add(tag: String, note: String = "") {
         haptics.confirm()
+        wholeDay?.let { day ->
+            wholeDay = null
+            scope.launch {
+                withContext(Dispatchers.IO) { app.db.setDayTag(day.toEpochDay(), tag, true) }
+                reload++
+                app.repo.dataChanged()
+                Toast.makeText(context, "$tag für ${if (day == LocalDate.now()) "heute" else "gestern"} eingetragen", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         val ts = at ?: System.currentTimeMillis() / 1000
         at = null
         scope.launch {
@@ -220,8 +239,11 @@ fun QuickEntryCard(dataVersion: Int, helpers: @Composable () -> Unit = {}, onSho
         if (buttonsOpen) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Wann:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FilterChip(
-                selected = at != null,
-                onClick = { pickTime = true },
+                selected = at != null && wholeDay == null,
+                onClick = {
+                    wholeDay = null
+                    pickTime = true
+                },
                 label = { Text(at?.let { whenText(it) } ?: "Jetzt") },
                 leadingIcon = { Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = if (at != null) {
@@ -230,6 +252,30 @@ fun QuickEntryCard(dataVersion: Int, helpers: @Composable () -> Unit = {}, onSho
                     null
                 },
             )
+            androidx.compose.foundation.layout.Box {
+                FilterChip(
+                    selected = wholeDay != null,
+                    onClick = { if (wholeDay != null) wholeDay = null else dayMenu = true },
+                    label = {
+                        Text(
+                            when (wholeDay) {
+                                null -> "Ganzer Tag"
+                                LocalDate.now() -> "Heute, ganzer Tag"
+                                else -> "Gestern, ganzer Tag"
+                            },
+                        )
+                    },
+                )
+                androidx.compose.material3.DropdownMenu(expanded = dayMenu, onDismissRequest = { dayMenu = false }) {
+                    listOf(0L to "Heute", 1L to "Gestern").forEach { (ago, label) ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("$label, ohne Uhrzeit") }, onClick = {
+                            wholeDay = LocalDate.now().minusDays(ago)
+                            at = null
+                            dayMenu = false
+                        })
+                    }
+                }
+            }
         }
         if (buttonsOpen) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             app.prefs.quickTags.forEach { tag -> AssistChip(onClick = { add(tag) }, label = { Text(tag) }) }
@@ -244,12 +290,22 @@ fun QuickEntryCard(dataVersion: Int, helpers: @Composable () -> Unit = {}, onSho
             de.waschbeken.heliolink.ui.home.SubstancesSection(dataVersion + reload)
         }
         val list = events.orEmpty()
-        if (buttonsOpen && list.isNotEmpty()) {
+        val tagsToday = dayTags.orEmpty()
+        if (buttonsOpen && (list.isNotEmpty() || tagsToday.isNotEmpty())) {
             val open = sections.isOpen("home-events")
             CollapsibleHeader(
-                "Heute eingetragen", open, count = list.size,
-                summary = list.takeLast(4).reversed().joinToString(", ") { "${it.tag} ${clock(it.timestamp)}" },
+                "Heute eingetragen", open, count = list.size + tagsToday.size,
+                summary = (tagsToday.map { it.tag } + list.takeLast(4).reversed().map { "${it.tag} ${clock(it.timestamp)}" }).joinToString(", "),
             ) { sections.toggle("home-events") }
+            if (open) tagsToday.forEach { t ->
+                DayTagRow(t, onOpen = { onOpenDayTag(LocalDate.ofEpochDay(t.day), t.tag) }) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { app.db.setDayTag(t.day, t.tag, false) }
+                        reload++
+                        app.repo.dataChanged()
+                    }
+                }
+            }
             if (open) list.reversed().forEach { e ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
