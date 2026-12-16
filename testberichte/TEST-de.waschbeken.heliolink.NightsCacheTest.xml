@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.NightsCacheTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-16T17:28:52.052Z" hostname="ip-10-0-136-104" time="0.313">
+  <properties/>
+  <testcase name="cacheFollowsChanges" classname="de.waschbeken.heliolink.NightsCacheTest" time="0.166"/>
+  <testcase name="scoreLearnsFromStrapNights" classname="de.waschbeken.heliolink.NightsCacheTest" time="0.147"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

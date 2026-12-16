@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.WakeBoostTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-16T17:35:48.665Z" hostname="ip-10-0-136-104" time="6.218">
+  <properties/>
+  <testcase name="notWhileThePhoneIsInUse" classname="de.waschbeken.heliolink.WakeBoostTest" time="3.077"/>
+  <testcase name="plannedJustAfterTheNextAlarm" classname="de.waschbeken.heliolink.WakeBoostTest" time="0.029"/>
+  <testcase name="startsAfterAnAlarmAndStops" classname="de.waschbeken.heliolink.WakeBoostTest" time="0.038"/>
+  <testcase name="oneTimeAlarmIsBoostedOnce" classname="de.waschbeken.heliolink.WakeBoostTest" time="0.019"/>
+  <testcase name="aboutToFireIsLeftAlone" classname="de.waschbeken.heliolink.WakeBoostTest" time="0.013"/>
+  <testcase name="notWithoutAnAlarmAtThatTime" classname="de.waschbeken.heliolink.WakeBoostTest" time="3.042"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
