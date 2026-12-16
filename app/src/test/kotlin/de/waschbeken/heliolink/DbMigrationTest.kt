@@ -92,7 +92,7 @@ class DbMigrationTest {
         upgraded.close()
 
         val expected = listOf(
-            "activity", "alarm", "battery", "event", "feeling", "hr", "hrv", "hrv_sdnn", "odi", "pai", "respiration", "resting_hr",
+            "activity", "alarm", "battery", "day_tag", "event", "feeling", "hr", "hrv", "hrv_sdnn", "odi", "pai", "respiration", "resting_hr",
             "rhythm", "sleep_edit", "sleep_record", "sleep_tag", "spo2", "stress", "temperature", "workout", "workout_hr", "workout_track",
         )
         assertEquals(expected, freshSchema.keys.toList())

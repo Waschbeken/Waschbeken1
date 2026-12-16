@@ -167,6 +167,34 @@ class ScreensTest {
         app.repo.update { it.copy(workout = null) }
         settle()
         open(Routes.BODY, "05-koerper")
+        // a day tag without a time: the differences and the guessed start
+        if (name == "demo") {
+            val taggedDay = java.time.LocalDate.now().minusDays(2)
+            val tagged = taggedDay.toEpochDay()
+            // that evening the pulse at rest went up by about 25 from 20:40 for an hour and a half
+            val zone = java.time.ZoneId.systemDefault()
+            val from = taggedDay.atTime(20, 40).atZone(zone).toEpochSecond()
+            app.db.insertActivity(
+                app.db.activity(from, from + 90 * 60).map { it.copy(rawKind = 1, steps = 0, heartRate = 92 + (it.timestamp / 60 % 5).toInt()) },
+            )
+            app.db.setDayTag(tagged, "Gekifft", true)
+            open(Routes.dayTag(tagged, "Gekifft"), "43-tageseintrag")
+            compose.onNode(hasText("Unterschiede")).assertExists()
+            click("Beginn schätzen")
+            // the guess runs in the background: let the main thread pick up its result
+            repeat(150) {
+                val done = compose.onAllNodes(hasText("Vermutlich ab", substring = true) or hasText("Kein deutlicher", substring = true) or hasText("zu wenig", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty()
+                if (!done) {
+                    compose.mainClock.advanceTimeBy(100)
+                    compose.waitForIdle()
+                    Thread.sleep(20)
+                }
+            }
+            settle()
+            compose.onNode(hasText("Vermutlich ab ca. 20:", substring = true)).assertExists()
+            shot("43-tageseintrag-beginn")
+        }
         open(Routes.SETTINGS, "06-mehr")
         compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Akku")
         settle()

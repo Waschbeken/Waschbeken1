@@ -65,6 +65,7 @@ fun EntriesScreen(nav: NavHostController) {
     val events by dbValue(state.dataVersion, reload, days) { db ->
         db.events(today.minusDays(days - 1L).atStartOfDay(zone).toEpochSecond(), today.plusDays(1).atStartOfDay(zone).toEpochSecond())
     }
+    val dayTags by dbValue(state.dataVersion, reload, days) { db -> db.dayTags(today.minusDays(days - 1L).toEpochDay(), today.toEpochDay()) }
     fun day(e: HealthDb.Event) = Instant.ofEpochSecond(e.timestamp).atZone(zone).toLocalDate()
     val clock = DateTimeFormatter.ofPattern("HH:mm")
     fun dayTitle(d: LocalDate) = when (d) {
@@ -84,26 +85,39 @@ fun EntriesScreen(nav: NavHostController) {
                 item { Text("Lade …") }
                 return@LazyColumn
             }
-            val counts = list.groupingBy { it.tag }.eachCount().entries.sortedByDescending { it.value }
+            val tags = dayTags.orEmpty()
+            val counts = (list.map { it.tag } + tags.map { it.tag }).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
             if (counts.isNotEmpty()) item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${list.size})") })
+                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("Alle (${list.size + tags.size})") })
                     counts.forEach { (tag, n) ->
                         FilterChip(selected = filter == tag, onClick = { filter = if (filter == tag) null else tag }, label = { Text("$tag ($n)") })
                     }
                 }
             }
             val shown = list.filter { filter == null || it.tag == filter }.sortedByDescending { it.timestamp }
-            if (shown.isEmpty()) item {
+            val shownTags = tags.filter { filter == null || it.tag == filter }.groupBy { LocalDate.ofEpochDay(it.day) }
+            if (shown.isEmpty() && shownTags.isEmpty()) item {
                 Text(
                     "Keine Einträge in diesem Zeitraum. Einträge machst du auf „Heute“ unter „Schnell eintragen“ oder im Tab „Körper“.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            shown.groupBy { day(it) }.forEach { (d, dayEvents) ->
+            val byDay = shown.groupBy { day(it) }
+            (byDay.keys + shownTags.keys).distinct().sortedDescending().forEach { d ->
+                val dayEvents = byDay[d].orEmpty()
                 item(key = d.toEpochDay()) {
                     Panel {
                         Text(dayTitle(d), style = MaterialTheme.typography.titleSmall)
+                        shownTags[d].orEmpty().forEach { t ->
+                            DayTagRow(t, onOpen = { nav.navigate(de.waschbeken.heliolink.ui.Routes.dayTag(t.day, t.tag)) }) {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { app.db.setDayTag(t.day, t.tag, false) }
+                                    reload++
+                                    app.repo.dataChanged()
+                                }
+                            }
+                        }
                         dayEvents.forEach { e ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
