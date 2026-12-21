@@ -11,6 +11,7 @@ import de.waschbeken.heliolink.core.SleepEditor
 import de.waschbeken.heliolink.core.SleepScore
 import de.waschbeken.heliolink.core.SleepSession
 import de.waschbeken.heliolink.core.SleepStage
+import de.waschbeken.heliolink.core.TagImpact
 import de.waschbeken.heliolink.core.ValueSample
 import java.time.Instant
 import java.time.LocalDate
@@ -293,6 +294,41 @@ object Queries {
             d = d.plusDays(1)
         }
         return out
+    }
+
+    /**
+     * The days with each entry: quick entries (before 4 am they belong to the day before), day tags
+     * and the sleep diary, whose tags say what was on the day before the night.
+     */
+    fun tagDays(db: HealthDb, from: LocalDate, to: LocalDate, zone: ZoneId): Map<String, Set<LocalDate>> {
+        val out = HashMap<String, MutableSet<LocalDate>>()
+        fun add(tag: String, day: LocalDate) {
+            if (!day.isBefore(from) && !day.isAfter(to)) out.getOrPut(tag) { HashSet() } += day
+        }
+        db.events(from.atStartOfDay(zone).toEpochSecond(), to.plusDays(2).atStartOfDay(zone).toEpochSecond())
+            .forEach { add(it.tag, nightOfEvent(it.timestamp, zone).minusDays(1)) }
+        db.dayTags(from.toEpochDay(), to.toEpochDay()).forEach { add(it.tag, LocalDate.ofEpochDay(it.day)) }
+        db.sleepTags(from.toEpochDay() + 1, to.toEpochDay() + 1).forEach { (night, tags) -> tags.forEach { add(it, LocalDate.ofEpochDay(night - 1)) } }
+        return out
+    }
+
+    /**
+     * For "Was wirkt bei mir": the entries that can be compared, those with too few days so far, and
+     * those made nearly every day, which leaves no days without to compare with.
+     */
+    class TagImpacts(val impacts: List<TagImpact.Impact>, val tooFew: List<Pair<String, Int>>, val always: List<String>)
+
+    /** The last [days] days up to yesterday, but not before the first entry: until then nothing was noted down. */
+    fun tagImpacts(db: HealthDb, zone: ZoneId, days: Long = 90): TagImpacts {
+        val to = LocalDate.now(zone).minusDays(1)
+        val tagged = tagDays(db, to.minusDays(days - 1), to, zone)
+        val first = tagged.values.flatten().minOrNull() ?: return TagImpacts(emptyList(), emptyList(), emptyList())
+        val impacts = TagImpact.compute(dayStats(db, first, to, zone), tagged)
+        val shown = impacts.map { it.tag }.toSet()
+        val (few, always) = tagged.filterKeys { it !in shown }.map { (tag, d) -> tag to d.size }.partition { it.second < TagImpact.MIN_DAYS }
+        return TagImpacts(
+            impacts, few.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }), always.map { it.first }.sorted(),
+        )
     }
 
     /** What the page of a day tag shows: the day's minutes, your usual pulse at rest and the guessed start. */

@@ -103,6 +103,7 @@ object EntryEffects {
 
     /** Short text, e.g. "+8 bpm, am stärksten nach 25 min, etwa 70 min lang". */
     fun describe(e: Effect): String {
+        if (e.firstHour.roundToInt() == 0 && kotlin.math.abs(e.peak) < 2) return "kaum Unterschied in der ersten Stunde"
         val sign = if (e.firstHour >= 0) "+" else "−"
         val main = "$sign${kotlin.math.abs(e.firstHour).roundToInt()} bpm in der ersten Stunde"
         if (kotlin.math.abs(e.peak) < 2) return "$main – kaum Unterschied"

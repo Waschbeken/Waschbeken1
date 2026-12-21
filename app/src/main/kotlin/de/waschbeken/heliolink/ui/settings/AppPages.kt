@@ -262,6 +262,7 @@ internal fun NotificationsPage() {
         prefs.lowBatteryAlert,
         subtitle = "damit der Strap nachts nicht leer ist",
     ) { prefs.lowBatteryAlert = it }
+    SwitchSetting("Melden, wenn nichts mehr ankommt", "Nach 3 Stunden, abends schon nach einer", prefs.silenceAlert) { prefs.silenceAlert = it }
     SwitchSetting("Sync-Fehler melden", "Benachrichtigung, wenn der Abruf abbricht", prefs.notifySyncErrors) { prefs.notifySyncErrors = it }
     SwitchSetting(
         "Puls in der Benachrichtigung",
@@ -302,6 +303,9 @@ internal fun NotificationsPage() {
         prefs.stressPrompt,
     ) { prefs.stressPrompt = it }
 
+    SettingsHeader("Schnell eintragen")
+    FastTagsSetting(prefs)
+
     SettingsHeader("System")
     SettingRow("Android-Benachrichtigungen", "Töne, Wichtigkeit und Kanäle in den Systemeinstellungen") {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -310,6 +314,36 @@ internal fun NotificationsPage() {
         context.startActivity(intent)
     }
     SettingsNote("Die dauerhafte Benachrichtigung „Helio Strap verbunden“ hält die Verbindung im Hintergrund aktiv.")
+}
+
+/** Which entries get a button in the lasting notification, and the quick settings tile for the first. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FastTagsSetting(prefs: de.waschbeken.heliolink.data.Prefs) {
+    val context = LocalContext.current
+    val chosen = prefs.fastTags
+    val max = de.waschbeken.heliolink.data.Prefs.MAX_FAST_TAGS
+    SettingRow("Knöpfe in der Benachrichtigung", "Bis zu $max. Die Kachel trägt den ersten ein" + if (chosen.isEmpty()) "" else ": ${chosen.first()}")
+    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (chosen + prefs.quickTags).distinct().forEach { tag ->
+            FilterChip(
+                selected = tag in chosen,
+                enabled = tag in chosen || chosen.size < max,
+                onClick = { prefs.fastTags = if (tag in chosen) chosen - tag else chosen + tag },
+                label = { Text(tag) },
+            )
+        }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        SettingRow("Kachel hinzufügen", "In die Schnelleinstellungen des Handys", enabled = chosen.isNotEmpty()) {
+            context.getSystemService(android.app.StatusBarManager::class.java)?.requestAddTileService(
+                android.content.ComponentName(context, de.waschbeken.heliolink.service.EntryTile::class.java),
+                chosen.first(),
+                android.graphics.drawable.Icon.createWithResource(context, de.waschbeken.heliolink.R.drawable.ic_notification),
+                context.mainExecutor,
+            ) {}
+        }
+    }
 }
 
 // --------------------------------------------------------------------------- Darstellung

@@ -177,6 +177,7 @@ fun BodyScreen(nav: NavHostController) {
                         LinkRow("Alle Einträge", "Beschwerden und Schnell-Einträge der letzten Wochen – ändern oder löschen") {
                             nav.navigate(Routes.ENTRIES)
                         }
+                        LinkRow("Was wirkt bei mir", "Alkohol, Nikotin, Sport …: Schlaf, HRV und Puls an diesen Tagen") { nav.navigate(Routes.EFFECTS) }
                     }
                 }
                 item { HistoryPanel(d) }

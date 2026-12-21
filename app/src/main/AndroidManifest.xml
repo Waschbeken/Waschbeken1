@@ -20,6 +20,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- keeps the phone awake for the few minutes in which one alarm follows the other -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -79,6 +81,18 @@
             </intent-filter>
         </service>
 
+        <!-- Quick settings tile: enters e.g. nicotine without opening the app. -->
+        <service
+            android:name=".service.EntryTile"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="Eintragen"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Calls and messages of chosen apps let the strap vibrate (only the sender app is looked at). -->
         <service
             android:name=".service.ArmNotificationListener"
@@ -111,9 +125,19 @@
             android:name=".service.ReminderReceiver"
             android:exported="false" />
 
-        <!-- "Länger wecken": keeps the strap vibrating after its alarm until stopped. -->
+        <!-- Several alarms in a row after an alarm of the strap. -->
         <receiver
             android:name=".service.WakeBoostReceiver"
+            android:exported="false" />
+
+        <!-- Entries from the buttons of the notification, and undoing them. -->
+        <receiver
+            android:name=".service.FastEntryReceiver"
+            android:exported="false" />
+
+        <!-- Notices when the strap has delivered nothing for hours. -->
+        <receiver
+            android:name=".service.SilenceReceiver"
             android:exported="false" />
 
         <receiver

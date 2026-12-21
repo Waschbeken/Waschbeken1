@@ -13,6 +13,7 @@ class StartReceiver : BroadcastReceiver() {
         val action = intent.action
         // Reminders on the arm are planned again after a reboot, an update or a new time zone.
         ReminderScheduler.schedule(context)
+        SilenceWatch.schedule(context)
         val pending = goAsync()
         kotlin.concurrent.thread(name = "plan-alarms") {
             try {

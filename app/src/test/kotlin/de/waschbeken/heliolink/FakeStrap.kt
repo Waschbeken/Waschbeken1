@@ -10,7 +10,7 @@ class FakeStrap(val app: HelioApp) : StrapController {
     /** Tap test switched on (true) and off (false). */
     val calls = ArrayList<Boolean>()
 
-    /** "Länger wecken": started with these seconds; stops counted. */
+    /** Several alarms in a row: started with this many; stops counted. */
     val wakeStarts = ArrayList<Int>()
     var wakeStops = 0
 
@@ -19,7 +19,7 @@ class FakeStrap(val app: HelioApp) : StrapController {
         // like the service: ready once it listens
         if (on) app.repo.traceReady.value = "bereit"
     }
-    override fun startWakeBoost(seconds: Int) { wakeStarts += seconds }
+    override fun startWakeBoost(count: Int, afterAlarm: Boolean) { wakeStarts += count }
     override fun stopWakeBoost() { wakeStops++ }
     override fun syncNow() = Unit
     override fun probeSleepCode() = Unit

@@ -167,6 +167,22 @@ class ScreensTest {
         app.repo.update { it.copy(workout = null) }
         settle()
         open(Routes.BODY, "05-koerper")
+        if (name == "demo") {
+            // a clear effect to look at: HRV 15 ms lower in the nights after alcohol
+            val home = java.time.ZoneId.systemDefault()
+            val today = java.time.LocalDate.now()
+            de.waschbeken.heliolink.data.Queries.tagDays(app.db, today.minusDays(60), today, home)["Alkohol"].orEmpty().forEach { d ->
+                val from = d.atTime(22, 0).atZone(home).toEpochSecond()
+                val hrv = de.waschbeken.heliolink.data.HealthDb.HRV
+                app.db.insertValues(hrv, app.db.values(hrv, from, from + 10 * 3600).map { it.copy(value = it.value - 15) })
+            }
+        }
+        open(Routes.EFFECTS, "44-wirkung")
+        if (name == "demo") {
+            compose.onNode(hasText("HRV nachts")).assertExists()
+            // entered nearly every day: named instead of silently missing
+            compose.onNode(hasText("Fast jeden Tag eingetragen", substring = true)).assertExists()
+        }
         // a day tag without a time: the differences and the guessed start
         if (name == "demo") {
             val taggedDay = java.time.LocalDate.now().minusDays(2)

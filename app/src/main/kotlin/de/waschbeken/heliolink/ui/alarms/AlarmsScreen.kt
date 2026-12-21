@@ -119,7 +119,7 @@ private fun delete(app: HelioApp, row: HealthDb.AlarmRow) {
     }
 }
 
-/** Without the running service: plan "Länger wecken" for the changed alarms here. */
+/** Without the running service: plan the alarms that follow the changed one here. */
 private fun replanWake(app: HelioApp, position: Int) {
     kotlin.concurrent.thread(name = "plan-alarms") {
         de.waschbeken.heliolink.service.WakeBoost.alarmChanged(app, position)
@@ -198,7 +198,7 @@ fun AlarmsScreen(nav: NavHostController) {
                     }
                 }
             }
-            item { LongerWake(app, state.connected, state.wakeBoost, tick) }
+            item { MoreAlarms(app, state.connected, state.wakeBoost, free != null, tick) }
             if (!state.connected) {
                 item {
                     Panel {
@@ -253,23 +253,26 @@ fun AlarmsScreen(nav: NavHostController) {
     }
 }
 
+/** How many alarms ring when trying it out: one to let ring out, one to tap, one that must not come. */
+private const val TEST_ALARMS = 3
+
 /**
- * "Länger wecken": after the strap's own short buzz it keeps vibrating until stopped, for at most
- * the chosen minutes (see [de.waschbeken.heliolink.service.WakeBoost]). "Testen" tries it for 20
- * seconds, e.g. to see that walking a few steps ends it.
+ * "Mehrere Wecker hintereinander": after an alarm another one rings every minute until stopped, at
+ * most the chosen number (see [de.waschbeken.heliolink.service.WakeBoost]). They need a free slot on
+ * the strap. "Testen" lets three ring now.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LongerWake(app: HelioApp, connected: Boolean, running: Boolean, tick: Int) {
-    val minutes = app.prefs.alarmBoostMinutes.also { tick }
+private fun MoreAlarms(app: HelioApp, connected: Boolean, running: Boolean, slotFree: Boolean, tick: Int) {
+    val count = app.prefs.alarmBoostMinutes.also { tick }
     Panel {
-        Text("Länger wecken", style = MaterialTheme.typography.titleMedium)
+        Text("Mehrere Wecker hintereinander", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Aus", 2 to "2 min", 5 to "5 min", 10 to "10 min").forEach { (m, label) ->
+            listOf(0 to "Aus", 2 to "+2", 5 to "+5", 10 to "+10").forEach { (n, label) ->
                 FilterChip(
-                    selected = minutes == m,
+                    selected = count == n,
                     onClick = {
-                        app.prefs.alarmBoostMinutes = m
+                        app.prefs.alarmBoostMinutes = n
                         kotlin.concurrent.thread(name = "plan-alarms") { de.waschbeken.heliolink.service.WakeBoost.schedule(app) }
                     },
                     label = { Text(label) },
@@ -277,16 +280,20 @@ private fun LongerWake(app: HelioApp, connected: Boolean, running: Boolean, tick
             }
         }
         Text(
-            if (minutes > 0) "Nach dem Wecker vibriert der Strap weiter. Aus: Handy entsperren, ein paar Schritte gehen oder „Aus“ in der " +
-                "Benachrichtigung – am Strap selbst geht es nicht."
-            else "Der Strap brummt nur so kurz, wie er es von sich aus tut.",
+            when {
+                running -> "Lass den ersten ausklingen und tippe beim zweiten den Strap an, bis er aufhört. Dann darf kein dritter kommen."
+                !slotFree -> "Dafür muss ein Weckerplatz frei sein."
+                count > 0 -> "Jede Minute klingelt noch einer, bis du das Handy entsperrst oder ein paar Schritte gehst. " +
+                    "Ob Antippen am Strap auch reicht, zeigt der Test."
+                else -> "Es klingelt nur der gestellte Wecker."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (running) {
-            Button(onClick = { app.repo.controller?.stopWakeBoost() }) { Text("Vibrieren stoppen") }
+            Button(onClick = { app.repo.controller?.stopWakeBoost() }) { Text("Wecker stoppen") }
         } else {
-            TextButton(onClick = { app.repo.controller?.startWakeBoost(20) }, enabled = connected) { Text("Testen (20 s)") }
+            TextButton(onClick = { app.repo.controller?.startWakeBoost(TEST_ALARMS) }, enabled = connected && slotFree) { Text("Testen (3 min)") }
         }
     }
 }

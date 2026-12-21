@@ -228,13 +228,13 @@ fun DayTagScreen(nav: NavHostController, day: Long, tag: String) {
     }
 }
 
-private fun format(m: DayComparison.Measure, v: Double): String = when (m) {
+internal fun formatMeasure(m: DayComparison.Measure, v: Double): String = when (m) {
     DayComparison.Measure.SLEEP_MINUTES -> formatHours(v.roundToInt())
     DayComparison.Measure.DEEP -> "${v.roundToInt()} %"
     else -> v.roundToInt().toString() + if (m.unit.isNotEmpty() && m.unit != "%") " ${m.unit}" else ""
 }
 
-private fun formatDifference(m: DayComparison.Measure, d: Double): String {
+internal fun formatDifference(m: DayComparison.Measure, d: Double): String {
     val sign = if (d >= 0) "+" else "−"
     return when (m) {
         DayComparison.Measure.SLEEP_MINUTES -> sign + formatHours(abs(d).roundToInt())
@@ -260,7 +260,7 @@ private fun ComparisonTable(rows: List<DayComparison.Row>, tag: String) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(r.measure.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.3f))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(r.value?.let { format(r.measure, it) } ?: "–", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(r.value?.let { formatMeasure(r.measure, it) } ?: "–", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     r.difference?.let { d ->
                         Text(
                             formatDifference(r.measure, d),
@@ -273,9 +273,9 @@ private fun ComparisonTable(rows: List<DayComparison.Row>, tag: String) {
                         )
                     }
                 }
-                Text(r.usual?.let { format(r.measure, it) } ?: "–", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                Text(r.usual?.let { formatMeasure(r.measure, it) } ?: "–", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
                 if (withMany) {
-                    Text(r.withTag?.let { format(r.measure, it) } ?: "–", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                    Text(r.withTag?.let { formatMeasure(r.measure, it) } ?: "–", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
                 }
             }
         }

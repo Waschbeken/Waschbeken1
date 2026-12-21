@@ -31,6 +31,8 @@ import de.waschbeken.heliolink.core.HeartRateZones
 import de.waschbeken.heliolink.core.SleepAnalyzer
 import de.waschbeken.heliolink.core.SleepStage
 import de.waschbeken.heliolink.core.StrapAlarm
+import de.waschbeken.heliolink.core.WakeRunner
+import de.waschbeken.heliolink.core.WakeSeries
 import de.waschbeken.heliolink.core.StrapEvent
 import de.waschbeken.heliolink.core.StrapProtocol
 import de.waschbeken.heliolink.core.ValueSample
@@ -181,6 +183,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         createChannel()
         repo.controller = this
         handler.post { WakeBoost.schedule(this) }
+        SilenceWatch.schedule(this)
         ContextCompat.registerReceiver(
             this, bluetoothReceiver, android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -191,7 +194,12 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         // React to settings that change the heart rate streaming (continuous recording).
         scope.launch {
             var last = prefs.continuousHrSeconds
+            var tags = prefs.fastTags
             prefs.changes.collect {
+                if (prefs.fastTags != tags) {
+                    tags = prefs.fastTags
+                    updateNotification()
+                }
                 val now = prefs.continuousHrSeconds
                 if (now != last) {
                     last = now
@@ -310,6 +318,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
     override fun saveAlarm(alarm: StrapAlarm, label: String) {
         handler.post {
             val ready = connection?.state == LinkState.READY
+            wake.release(alarm.position)
             db.saveAlarm(alarm, label, pending = !ready)
             if (ready) connection?.protocol?.setAlarm(alarm)
             repo.dataChanged()
@@ -379,76 +388,102 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         }
     }
 
-    // ------------------------------------------------------------------ "Länger wecken"
+    // ------------------------------------------------------------------ several alarms in a row
 
-    private var wakeUntil = 0L
+    /** Between two alarms the phone would fall asleep and miss sending the next one. */
+    private val wakeLock by lazy {
+        getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "HelioLink:Wecker").apply { setReferenceCounted(false) }
+    }
 
-    /** The strap's step count when the long vibration started; a few steps more mean: got up. */
+    /** The strap's step count when the series started; a few steps more mean: got up. */
     private var wakeStartSteps: Long? = null
+    private val wakeTick: Runnable = Runnable { wake.tick() }
 
-    /** Restarts the find vibration now and then: how long the strap keeps it up by itself is not known. */
-    private val wakeTick = object : Runnable {
-        override fun run() {
-            val c = connection
-            if (c == null || c.state != LinkState.READY) return endWakeBoost("Verbindung getrennt")
-            if (System.currentTimeMillis() >= wakeUntil) return endWakeBoost("Zeit abgelaufen")
-            c.protocol.findStrap(true)
-            handler.postDelayed(this, 15_000)
+    /** What the strap reports meanwhile goes into the log: shows how it tells that it was tapped. */
+    private val wakeTrace: (Int, ByteArray) -> Unit = { endpoint, payload ->
+        if (WakeSeries.worthLogging(endpoint, payload)) {
+            repo.log("Strap meldet %04x: %s".format(endpoint, payload.joinToString("") { "%02x".format(it) }))
         }
     }
+
+    /** The series itself; used on the strap thread only. */
+    private val wake: WakeRunner = WakeRunner(object : WakeRunner.Port {
+        override val now get() = System.currentTimeMillis()
+        override val zone get() = java.time.ZoneId.systemDefault()
+        override val ready get() = connection?.state == LinkState.READY
+        override fun send(alarm: StrapAlarm) { connection?.protocol?.setAlarm(alarm) }
+        override fun delete(position: Int) { connection?.protocol?.deleteAlarm(position) }
+        override fun schedule(delayMs: Long?) {
+            handler.removeCallbacks(wakeTick)
+            if (delayMs != null) handler.postDelayed(wakeTick, delayMs)
+        }
+        override fun usedSlots() = db.alarms().map { it.alarm.position }.toSet()
+        override var ownAlarms: Set<String>
+            get() = prefs.wakeAlarms
+            set(v) { prefs.wakeAlarms = v }
+        override fun ringEnd(kind: String) = prefs.ringEnd(kind)
+        override fun setRingEnd(kind: String, seconds: Int) = prefs.setRingEnd(kind, seconds)
+        override fun log(text: String) = repo.log(text)
+
+        override fun started(count: Int) {
+            wakeLock.acquire((count + 3) * 60_000L)
+            wakeStartSteps = null
+            // Steps as the strap counts them: getting up ends the alarms.
+            connection?.protocol?.let {
+                it.setRealtimeSteps(true)
+                it.requestSteps()
+                if (it.trace == null) it.trace = wakeTrace
+            }
+            repo.update { it.copy(wakeBoost = true) }
+            WakeBoost.notify(this@StrapService)
+            repo.log("Wecker: bis zu $count weitere, jede Minute einer")
+        }
+
+        override fun ended(reason: String) {
+            connection?.protocol?.let {
+                it.setRealtimeSteps(false)
+                if (it.trace === wakeTrace) it.trace = null
+            }
+            if (wakeLock.isHeld) wakeLock.release()
+            repo.update { it.copy(wakeBoost = false) }
+            WakeBoost.cancelNotification(this@StrapService)
+            repo.log("Wecker aus: $reason")
+        }
+    })
 
     /** Unlocking the phone means: awake. */
     private val unlockReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            handler.post { endWakeBoost("Handy entsperrt") }
+            handler.post { wake.stop("Handy entsperrt") }
         }
     }
 
-    override fun startWakeBoost(seconds: Int) {
+    override fun startWakeBoost(count: Int, afterAlarm: Boolean) {
         handler.post {
-            val c = connection
-            if (c == null || c.state != LinkState.READY) {
-                repo.log("Wecker: Strap nicht verbunden, nur sein eigener Wecker hat geweckt")
-                return@post
-            }
-            wakeUntil = System.currentTimeMillis() + seconds * 1000L
-            wakeStartSteps = null
-            // Steps as the strap counts them: getting up ends the alarm.
-            c.protocol.setRealtimeSteps(true)
-            c.protocol.requestSteps()
-            handler.removeCallbacks(wakeTick)
-            handler.post(wakeTick)
-            repo.update { it.copy(wakeBoost = true) }
-            WakeBoost.notify(this)
-            repo.log("Wecker: Strap vibriert weiter, bis er gestoppt wird")
+            wake.start(count, afterAlarm)
+            // Its latest minutes tell whether you were up already.
+            if (afterAlarm && wake.running) sync(full = false)
         }
     }
 
     override fun stopWakeBoost() {
-        handler.post { endWakeBoost("ausgeschaltet") }
+        handler.post { wake.stop("ausgeschaltet") }
     }
 
-    /** On the strap thread. Does nothing when the long vibration is not running. */
-    private fun endWakeBoost(reason: String) {
-        if (wakeUntil == 0L) return
-        wakeUntil = 0L
-        wakeStartSteps = null
-        handler.removeCallbacks(wakeTick)
-        connection?.protocol?.let {
-            it.findStrap(false)
-            it.setRealtimeSteps(false)
-        }
-        repo.update { it.copy(wakeBoost = false) }
-        WakeBoost.cancelNotification(this)
-        repo.log("Wecker aus: $reason")
+    /** A report of the strap that may be the end of a ringing alarm. */
+    private fun onRingReport(kind: String) {
+        // The find vibration the app itself uses ends with the same report.
+        if (System.currentTimeMillis() - (connection?.protocol?.lastFindAt ?: 0) < 10_000) return
+        wake.onReport(kind, prefs.wakeBoostAt.takeIf { it > 0 }?.let { it / 1000 - WakeBoost.DELAY_SECONDS })
     }
 
-    /** Steps while the long vibration runs (strap thread). */
+    /** Steps while the series runs. */
     private fun checkWakeSteps(steps: Long) {
-        if (wakeUntil == 0L) return
+        if (!wake.running) return
         val start = wakeStartSteps
         if (start == null || steps < start) wakeStartSteps = steps
-        else if (steps - start >= WakeBoost.STEPS_TO_STOP) endWakeBoost("aufgestanden (${steps - start} Schritte)")
+        else if (steps - start >= WakeBoost.STEPS_TO_STOP) wake.stop("aufgestanden (${steps - start} Schritte)")
     }
 
     override fun findStrap() {
@@ -828,7 +863,11 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
                 if (event.status == 1) "Strap hat die Einstellung bestätigt" else "Strap antwortet auf Einstellung mit Status ${event.status}"
             )
             is StrapEvent.FindAcknowledged -> repo.log("Strap vibriert")
-            is StrapEvent.FindStoppedOnStrap -> if (wakeUntil != 0L) endWakeBoost("am Strap gestoppt") else repo.log("Suche am Strap beendet")
+            is StrapEvent.FindStoppedOnStrap -> {
+                if (!wake.running) repo.log("Suche am Strap beendet")
+                onRingReport("find")
+            }
+            is StrapEvent.AlarmChangedOnStrap -> onRingReport("alarm")
             is StrapEvent.SyncProgress -> repo.update {
                 val pct = if (event.expectedBytes > 0) (event.receivedBytes * 100 / event.expectedBytes).coerceAtMost(100) else 0
                 it.copy(syncing = true, syncText = "${event.type.label}: $pct %")
@@ -836,6 +875,10 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
             is StrapEvent.ActivityData -> {
                 db.insertActivity(event.samples)
                 repo.log("${event.samples.size} Minuten Aktivität gespeichert")
+                if (wake.running) {
+                    val now = System.currentTimeMillis() / 1000
+                    wake.onActivity(db.activity(now - 3600, now + 60))
+                }
             }
             is StrapEvent.StressData -> {
                 db.insertStress(event.samples)
@@ -879,7 +922,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
                 repo.log("${event.nights.size} Nächte Atemaussetzer-Auswertung gespeichert")
             }
             is StrapEvent.Alarms -> {
-                db.mergeStrapAlarms(event.alarms)
+                db.mergeStrapAlarms(wake.onStrapAlarms(event.alarms))
                 repo.update { it.copy(alarmsLoaded = true) }
                 repo.dataChanged()
                 WakeBoost.schedule(this)
@@ -915,6 +958,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
                 if (event.success && prefs.sleepCode == -1) probeSleepCode()
                 if (event.success) {
                     messages.afterSync()
+                    SilenceWatch.delivered(this)
                     updateWidget(force = true)
                 }
                 if (!event.success && prefs.notifySyncErrors) {
@@ -1159,6 +1203,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .apply { prefs.fastTags.forEachIndexed { i, tag -> addAction(0, tag, FastEntry.addIntent(this@StrapService, tag, i)) } }
             .addAction(0, "Beenden", stop)
             .build()
     }

@@ -279,6 +279,24 @@ class Prefs(context: Context) : SyncCursor {
         get() = sp.getString("quick_tags", null)?.split('\n')?.filter { it.isNotBlank() } ?: DEFAULT_QUICK_TAGS
         set(v) = edit { putString("quick_tags", v.distinct().joinToString("\n")) }
 
+    /** Entries with a button in the lasting notification, at most [MAX_FAST_TAGS]; the quick settings tile makes the first. */
+    var fastTags: List<String>
+        get() = sp.getString("fast_tags", null)?.split('\n')?.filter { it.isNotBlank() } ?: listOf("Nikotin")
+        set(v) = edit { putString("fast_tags", v.distinct().take(MAX_FAST_TAGS).joinToString("\n")) }
+
+    /** Tell when the strap has delivered nothing for too long (see Silence). */
+    var silenceAlert: Boolean
+        get() = sp.getBoolean("silence_alert", true)
+        set(v) = edit { putBoolean("silence_alert", v) }
+
+    /** The gap last told about: the last sync before it, and when it was told (epoch seconds). */
+    var silenceToldFor: Long
+        get() = sp.getLong("silence_told_for", 0)
+        set(v) = edit { putLong("silence_told_for", v) }
+    var silenceToldAt: Long
+        get() = sp.getLong("silence_told_at", 0)
+        set(v) = edit { putLong("silence_told_at", v) }
+
     /** Personal goals ("Fortschritt"), e.g. sleep ≥ 7 h on 5 days a week. */
     var goals: List<de.waschbeken.heliolink.core.Goal>
         get() = sp.getString("goals", null)?.split('\n')?.mapNotNull { de.waschbeken.heliolink.core.Goal.decode(it) } ?: emptyList()
@@ -299,7 +317,7 @@ class Prefs(context: Context) : SyncCursor {
         get() = sp.getBoolean("progress_hint_seen", false)
         set(v) = edit { putBoolean("progress_hint_seen", v) }
 
-    /** "Länger wecken": minutes the strap keeps vibrating after an alarm until stopped, 0 = off. */
+    /** "Mehrere Wecker hintereinander": how many more alarms follow, one a minute, until stopped; 0 = off. */
     var alarmBoostMinutes: Int
         get() = sp.getInt("alarm_boost_minutes", 5)
         set(v) = edit { putInt("alarm_boost_minutes", v) }
@@ -309,12 +327,21 @@ class Prefs(context: Context) : SyncCursor {
         get() = sp.getLong("awake_day", 0)
         set(v) = edit { putLong("awake_day", v) }
 
-    /** One-time alarms ("slot:hour:minute") that already got their long vibration, see WakeBoost. */
+    /** Alarms ("slot:hour:minute") the app put on the strap for that and has not seen gone yet. */
+    var wakeAlarms: Set<String>
+        get() = sp.getStringSet("wake_alarms", emptySet()).orEmpty()
+        set(v) = edit { putStringSet("wake_alarms", v) }
+
+    /** The longest time in seconds after which the strap reported the end of an alarm, per kind of report, see AlarmTap. */
+    fun ringEnd(kind: String): Int = sp.getInt("ring_end_$kind", 0)
+    fun setRingEnd(kind: String, seconds: Int) = edit { putInt("ring_end_$kind", seconds) }
+
+    /** One-time alarms ("slot:hour:minute") that were already followed by more alarms, see WakeBoost. */
     var boostedOnce: Set<String>
         get() = sp.getStringSet("boosted_once", emptySet()).orEmpty()
         set(v) = edit { putStringSet("boosted_once", v) }
 
-    /** When the next long vibration is planned (epoch ms), 0 = none. */
+    /** When the alarms after the next alarm are planned to start (epoch ms), 0 = none. */
     var wakeBoostAt: Long
         get() = sp.getLong("wake_boost_at", 0)
         set(v) = edit { putLong("wake_boost_at", v) }
@@ -582,6 +609,8 @@ class Prefs(context: Context) : SyncCursor {
     companion object {
         const val KEY_BACKUP_PASSWORD = "backup_password"
         const val DEFAULT_UPDATE_REPO = "Waschbeken/Waschbeken1"
+        /** Android shows three buttons; one is "Beenden". */
+        const val MAX_FAST_TAGS = 2
         val DEFAULT_QUICK_TAGS = listOf("Koffein", "Nikotin", "Alkohol", "Essen", "Medikament", "Sport", "Stress", "Kopfschmerzen", "Müde")
 
         /** What you are doing during a heart rate recording. */
