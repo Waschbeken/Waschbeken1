@@ -49,13 +49,23 @@ fun EffectsScreen(nav: NavHostController) {
                 item { Text("Rechne …", style = MaterialTheme.typography.bodyMedium) }
                 return@LazyColumn
             }
-            if (r.impacts.isEmpty()) item {
+            if (r.impacts.isEmpty() && r.always.isEmpty()) item {
                 EmptyState(
                     Icons.Default.Insights, "Noch zu wenig Einträge",
                     "Ab ${TagImpact.MIN_DAYS} Tagen mit demselben Eintrag und ${TagImpact.MIN_DAYS} ohne siehst du hier, was sich ändert.",
                 )
             }
             items(r.impacts, key = { it.tag }) { ImpactPanel(it) }
+            if (r.always.isNotEmpty()) item {
+                Panel {
+                    Text(r.always.joinToString(", "), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Fast jeden Tag eingetragen. Ab ${TagImpact.MIN_DAYS} Tagen ohne lässt es sich vergleichen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (r.tooFew.isNotEmpty()) item {
                 Panel {
                     Text("Noch zu wenig Tage", style = MaterialTheme.typography.titleSmall)

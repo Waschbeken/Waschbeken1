@@ -312,18 +312,23 @@ object Queries {
         return out
     }
 
-    /** For "Was wirkt bei mir": the entries that can be compared, and those with too few days so far. */
-    class TagImpacts(val impacts: List<TagImpact.Impact>, val tooFew: List<Pair<String, Int>>)
+    /**
+     * For "Was wirkt bei mir": the entries that can be compared, those with too few days so far, and
+     * those made nearly every day, which leaves no days without to compare with.
+     */
+    class TagImpacts(val impacts: List<TagImpact.Impact>, val tooFew: List<Pair<String, Int>>, val always: List<String>)
 
     /** The last [days] days up to yesterday, but not before the first entry: until then nothing was noted down. */
     fun tagImpacts(db: HealthDb, zone: ZoneId, days: Long = 90): TagImpacts {
         val to = LocalDate.now(zone).minusDays(1)
         val tagged = tagDays(db, to.minusDays(days - 1), to, zone)
-        val first = tagged.values.flatten().minOrNull() ?: return TagImpacts(emptyList(), emptyList())
+        val first = tagged.values.flatten().minOrNull() ?: return TagImpacts(emptyList(), emptyList(), emptyList())
         val impacts = TagImpact.compute(dayStats(db, first, to, zone), tagged)
         val shown = impacts.map { it.tag }.toSet()
-        val few = tagged.filter { (tag, d) -> tag !in shown && d.size < TagImpact.MIN_DAYS }.map { (tag, d) -> tag to d.size }
-        return TagImpacts(impacts, few.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }))
+        val (few, always) = tagged.filterKeys { it !in shown }.map { (tag, d) -> tag to d.size }.partition { it.second < TagImpact.MIN_DAYS }
+        return TagImpacts(
+            impacts, few.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }), always.map { it.first }.sorted(),
+        )
     }
 
     /** What the page of a day tag shows: the day's minutes, your usual pulse at rest and the guessed start. */

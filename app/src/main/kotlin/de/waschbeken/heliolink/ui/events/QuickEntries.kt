@@ -437,7 +437,7 @@ fun EntryEffectsList(dataVersion: Int) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(e.tag, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         Text(
-                            (if (e.firstHour >= 0) "+" else "−") + "%.0f bpm".format(kotlin.math.abs(e.firstHour)),
+                            kotlin.math.abs(e.firstHour).let { v -> (if (v < 0.5) "±" else if (e.firstHour > 0) "+" else "−") + "%.0f bpm".format(v) },
                             style = MaterialTheme.typography.titleSmall,
                             color = when {
                                 e.firstHour >= 4 -> MaterialTheme.colorScheme.error
