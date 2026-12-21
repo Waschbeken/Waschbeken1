@@ -36,6 +36,16 @@ object WakeSeries {
     /** Whether [a] was put on the strap by the series: one of the remembered [keys], or in one of its [slots] while it runs. */
     fun isOwn(a: StrapAlarm, keys: Set<String>, slots: List<Int> = emptyList()) = a.repetition == 0 && (key(a) in keys || a.position in slots)
 
+    /**
+     * Whether the user was up before the alarm at [alarmAt] (epoch seconds), e.g. because Smart Wake
+     * had woken them earlier: walked a good bit in the half hour before, or still moved about in the
+     * last ten minutes. A trip to the bathroom and back to sleep does not count.
+     */
+    fun wasUp(samples: List<ActivitySample>, alarmAt: Long): Boolean {
+        val before = samples.filter { it.timestamp in alarmAt - 30 * 60 until alarmAt && !it.notWorn }
+        return before.sumOf { it.steps } >= 100 || before.filter { it.timestamp >= alarmAt - 10 * 60 }.sumOf { it.steps } >= 20
+    }
+
     /** Endpoints that talk all the time (connection, steps, pulse, battery) and say nothing about an alarm. */
     private val chatter = setOf(Endpoint.CONNECTION, Endpoint.STEPS, Endpoint.HEART_RATE, Endpoint.BATTERY)
 
@@ -65,6 +75,10 @@ object AlarmTap {
  * come from one thread.
  */
 class WakeRunner(private val port: Port) {
+    companion object {
+        const val FIRST_PAUSE_MS = 15_000L
+    }
+
     interface Port {
         /** Epoch milliseconds. */
         val now: Long
@@ -102,6 +116,9 @@ class WakeRunner(private val port: Port) {
     private var next = 0L
     private var giveUp = 0L
 
+    /** The user's alarm the series follows (epoch seconds), 0 = just trying it out. */
+    private var followed = 0L
+
     /** An alarm (epoch seconds) that was tapped off before the series started. */
     private var tappedOff = 0L
 
@@ -118,11 +135,18 @@ class WakeRunner(private val port: Port) {
         if (slots.isEmpty()) return port.log("Wecker: alle ${StrapAlarm.SLOTS} Weckerplätze belegt, es bleibt bei einem Wecker")
         running = true
         left = count
-        last = if (afterAlarm) now / 60 * 60 else 0
+        followed = if (afterAlarm) now / 60 * 60 else 0
+        last = followed
         next = 0
         giveUp = now + (count + 1) * 60L
         port.started(count)
-        tick()
+        // A moment for the strap's latest minutes to arrive: whoever is up already hears no further alarm.
+        if (afterAlarm) port.schedule(FIRST_PAUSE_MS) else tick()
+    }
+
+    /** The minutes before the alarm have arrived. */
+    fun onActivity(samples: List<ActivitySample>) {
+        if (running && followed > 0 && WakeSeries.wasUp(samples, followed)) stop("du warst schon auf")
     }
 
     /** Sends the next alarm, always shortly after the one before began to ring. */

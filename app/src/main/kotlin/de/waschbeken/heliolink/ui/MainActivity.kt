@@ -90,6 +90,7 @@ object Routes {
     const val WHATS_NEW = "whatsnew"
     const val ENTRIES = "entries"
     fun dayTag(day: Long, tag: String) = "daytag/$day/${android.net.Uri.encode(tag)}"
+    const val EFFECTS = "effects"
     const val HELP = "help"
 }
 
@@ -409,6 +410,7 @@ internal fun AppContent(pendingRoute: String?, onRouteShown: () -> Unit, onForge
             composable("daytag/{day}/{tag}", listOf(navArgument("day") { type = NavType.LongType }, navArgument("tag") { type = NavType.StringType })) {
                 de.waschbeken.heliolink.ui.events.DayTagScreen(nav, it.arguments?.getLong("day") ?: 0, it.arguments?.getString("tag").orEmpty())
             }
+            composable(Routes.EFFECTS) { de.waschbeken.heliolink.ui.events.EffectsScreen(nav) }
             composable(Routes.HELP) { HelpScreen(nav) }
             composable("metric/{type}") { MetricScreen(nav, it.arguments?.getString("type").orEmpty()) }
             composable("settings/{category}") { SettingsCategoryScreen(nav, it.arguments?.getString("category").orEmpty(), onForget) }

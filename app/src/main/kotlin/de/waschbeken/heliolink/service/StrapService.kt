@@ -183,6 +183,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         createChannel()
         repo.controller = this
         handler.post { WakeBoost.schedule(this) }
+        SilenceWatch.schedule(this)
         ContextCompat.registerReceiver(
             this, bluetoothReceiver, android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -193,7 +194,12 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         // React to settings that change the heart rate streaming (continuous recording).
         scope.launch {
             var last = prefs.continuousHrSeconds
+            var tags = prefs.fastTags
             prefs.changes.collect {
+                if (prefs.fastTags != tags) {
+                    tags = prefs.fastTags
+                    updateNotification()
+                }
                 val now = prefs.continuousHrSeconds
                 if (now != last) {
                     last = now
@@ -454,7 +460,11 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
     }
 
     override fun startWakeBoost(count: Int, afterAlarm: Boolean) {
-        handler.post { wake.start(count, afterAlarm) }
+        handler.post {
+            wake.start(count, afterAlarm)
+            // Its latest minutes tell whether you were up already.
+            if (afterAlarm && wake.running) sync(full = false)
+        }
     }
 
     override fun stopWakeBoost() {
@@ -865,6 +875,10 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
             is StrapEvent.ActivityData -> {
                 db.insertActivity(event.samples)
                 repo.log("${event.samples.size} Minuten Aktivität gespeichert")
+                if (wake.running) {
+                    val now = System.currentTimeMillis() / 1000
+                    wake.onActivity(db.activity(now - 3600, now + 60))
+                }
             }
             is StrapEvent.StressData -> {
                 db.insertStress(event.samples)
@@ -944,6 +958,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
                 if (event.success && prefs.sleepCode == -1) probeSleepCode()
                 if (event.success) {
                     messages.afterSync()
+                    SilenceWatch.delivered(this)
                     updateWidget(force = true)
                 }
                 if (!event.success && prefs.notifySyncErrors) {
@@ -1188,6 +1203,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .apply { prefs.fastTags.forEachIndexed { i, tag -> addAction(0, tag, FastEntry.addIntent(this@StrapService, tag, i)) } }
             .addAction(0, "Beenden", stop)
             .build()
     }

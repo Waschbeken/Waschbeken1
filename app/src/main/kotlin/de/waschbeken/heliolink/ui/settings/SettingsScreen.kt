@@ -95,7 +95,7 @@ enum class SettingsCategory(val key: String, val section: SettingsSection, val t
     APPEARANCE("appearance", SettingsSection.APP, "Darstellung", Icons.Default.Palette, "Hell/dunkel, Akzentfarbe, Material You, Schriftgröße"),
     HOME("home", SettingsSection.APP, "Startseite", Icons.Default.Dashboard, "Welche Kacheln auf „Heute“ erscheinen"),
     SLEEP("sleep", SettingsSection.APP, "Schlaf", Icons.Default.Bedtime, "Schlafziel, Wachphasen, Phasen-Quelle, Korrekturen"),
-    NOTIFICATIONS("notifications", SettingsSection.APP, "Benachrichtigungen", Icons.Default.Notifications, "Akku, Schlafenszeit, Morgenbericht, Live-Puls"),
+    NOTIFICATIONS("notifications", SettingsSection.APP, "Benachrichtigungen", Icons.Default.Notifications, "Akku, Schlafenszeit, Morgenbericht, Knöpfe zum Eintragen"),
     RECORDING("recording", SettingsSection.APP, "Puls-Aufzeichnung", Icons.Default.Timer, "Öfter als jede Minute: jede Sekunde bis alle 30 Sekunden"),
     PROFILE("profile", SettingsSection.APP, "Profil", Icons.Default.Person, "Alter, Gewicht, Größe, Schlaf- und Schrittziel"),
     TRAINING("training", SettingsSection.APP, "Training & Zonen", Icons.Default.FitnessCenter, "Max. Puls, Ruhepuls, Zonen, Pulsgrenzen mit Vibration"),

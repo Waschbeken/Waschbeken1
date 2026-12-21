@@ -5,6 +5,10 @@
 - Schluss ist, sobald du das Handy entsperrst, HelioLink öffnest, ein paar Schritte gehst oder in der Benachrichtigung auf „Aus“ tippst. Der schon wartende Wecker wird dann vom Strap gelöscht.
 - Auch Antippen am Strap soll alle beenden. Das muss die App erst lernen: Unter Wecker auf „Testen“ tippen, den ersten ausklingen lassen und beim zweiten den Strap antippen. Dann darf kein dritter kommen.
 - Dafür muss einer der 10 Weckerplätze frei sein. Ist das Handy nicht verbunden, weckt wie bisher nur dein eigener Wecker.
+- Wecker: Warst du schon vor dem Wecker auf den Beinen, zum Beispiel weil Smart Wake dich früher geweckt hat, kommen keine weiteren Wecker hinterher.
+- Neu: „Was wirkt bei mir“. Eine Seite zeigt für jeden Eintrag – Gekifft, Nikotin, Koffein, Alkohol, Sport … –, was an diesen Tagen und in den Nächten danach klar anders ist: Schlaf, HRV, Puls und Stress. Zu finden auf „Heute“ unter „Schnell eintragen“ und im Tab „Körper“.
+- Eintragen ohne die App zu öffnen: Die Dauer-Benachrichtigung hat jetzt einen Knopf „Nikotin“, mit „Rückgängig“ für 15 Sekunden. Dasselbe gibt es als Kachel für die Schnelleinstellungen. Welche Einträge das sind, stellst du unter Einstellungen → Benachrichtigungen ein.
+- HelioLink meldet sich, wenn vom Strap nichts mehr ankommt: nach 3 Stunden, abends schon nach einer, mit dem vermuteten Grund.
 
 ## 1.0.53
 - Einträge für den ganzen Tag, ohne Uhrzeit: Unter „Schnell eintragen“ bei „Wann“ auf „Ganzer Tag“ tippen (heute oder gestern), dann z. B. „Gekifft“ oder einen anderen Knopf.

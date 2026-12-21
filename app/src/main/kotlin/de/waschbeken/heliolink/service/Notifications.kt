@@ -17,6 +17,7 @@ object Notifications {
     const val CHANNEL_HEALTH = "health"
     const val CHANNEL_REMINDERS = "reminders"
     const val CHANNEL_WAKE = "wake"
+    const val CHANNEL_ENTRIES = "entries"
 
     const val ID_BATTERY = 2
     const val ID_SYNC = 3
@@ -31,6 +32,8 @@ object Notifications {
     const val ID_STRESS = 12
     const val ID_MONTHLY = 13
     const val ID_WAKE = 14
+    const val ID_SILENCE = 15
+    const val ID_ENTRY = 16
 
     /** Reminders use this plus their id. */
     const val ID_REMINDER = 1000
@@ -42,6 +45,7 @@ object Notifications {
         nm.createNotificationChannel(NotificationChannel(CHANNEL_UPDATES, "App-Updates", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_HEALTH, "Schlaf & Erholung", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_REMINDERS, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_ENTRIES, "Einträge", NotificationManager.IMPORTANCE_LOW))
         // Shows on top of the screen and on the lock screen, without a sound: the strap is the alarm.
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_WAKE, "Wecker", NotificationManager.IMPORTANCE_HIGH).apply {

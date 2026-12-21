@@ -279,6 +279,24 @@ class Prefs(context: Context) : SyncCursor {
         get() = sp.getString("quick_tags", null)?.split('\n')?.filter { it.isNotBlank() } ?: DEFAULT_QUICK_TAGS
         set(v) = edit { putString("quick_tags", v.distinct().joinToString("\n")) }
 
+    /** Entries with a button in the lasting notification, at most [MAX_FAST_TAGS]; the quick settings tile makes the first. */
+    var fastTags: List<String>
+        get() = sp.getString("fast_tags", null)?.split('\n')?.filter { it.isNotBlank() } ?: listOf("Nikotin")
+        set(v) = edit { putString("fast_tags", v.distinct().take(MAX_FAST_TAGS).joinToString("\n")) }
+
+    /** Tell when the strap has delivered nothing for too long (see Silence). */
+    var silenceAlert: Boolean
+        get() = sp.getBoolean("silence_alert", true)
+        set(v) = edit { putBoolean("silence_alert", v) }
+
+    /** The gap last told about: the last sync before it, and when it was told (epoch seconds). */
+    var silenceToldFor: Long
+        get() = sp.getLong("silence_told_for", 0)
+        set(v) = edit { putLong("silence_told_for", v) }
+    var silenceToldAt: Long
+        get() = sp.getLong("silence_told_at", 0)
+        set(v) = edit { putLong("silence_told_at", v) }
+
     /** Personal goals ("Fortschritt"), e.g. sleep ≥ 7 h on 5 days a week. */
     var goals: List<de.waschbeken.heliolink.core.Goal>
         get() = sp.getString("goals", null)?.split('\n')?.mapNotNull { de.waschbeken.heliolink.core.Goal.decode(it) } ?: emptyList()
@@ -591,6 +609,8 @@ class Prefs(context: Context) : SyncCursor {
     companion object {
         const val KEY_BACKUP_PASSWORD = "backup_password"
         const val DEFAULT_UPDATE_REPO = "Waschbeken/Waschbeken1"
+        /** Android shows three buttons; one is "Beenden". */
+        const val MAX_FAST_TAGS = 2
         val DEFAULT_QUICK_TAGS = listOf("Koffein", "Nikotin", "Alkohol", "Essen", "Medikament", "Sport", "Stress", "Kopfschmerzen", "Müde")
 
         /** What you are doing during a heart rate recording. */

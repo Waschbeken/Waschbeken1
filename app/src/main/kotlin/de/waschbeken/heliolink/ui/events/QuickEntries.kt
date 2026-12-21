@@ -173,6 +173,7 @@ fun QuickEntryCard(
     dataVersion: Int,
     helpers: @Composable () -> Unit = {},
     onShowAll: (() -> Unit)? = null,
+    onShowEffects: (() -> Unit)? = null,
     onOpenDayTag: (LocalDate, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -327,17 +328,9 @@ fun QuickEntryCard(
                 }
             }
         }
-        if (buttonsOpen && onShowAll != null) {
-            TextButton(onClick = onShowAll) { Text("Alle Einträge ansehen ›") }
-        }
-
-        if (buttonsOpen) {
-            val effectsOpen = sections.isOpen("home-effects")
-            CollapsibleHeader(
-                "Wirkung auf den Puls", effectsOpen,
-                summary = "Was Koffein, Nikotin & Co. mit deinem Ruhepuls machen",
-            ) { sections.toggle("home-effects") }
-            if (effectsOpen) EntryEffectsList(dataVersion)
+        if (buttonsOpen) Row {
+            if (onShowAll != null) TextButton(onClick = onShowAll) { Text("Alle Einträge ›") }
+            if (onShowEffects != null) TextButton(onClick = onShowEffects) { Text("Was wirkt bei mir ›") }
         }
     }
 

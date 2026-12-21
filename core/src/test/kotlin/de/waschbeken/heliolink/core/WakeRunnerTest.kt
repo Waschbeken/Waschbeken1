@@ -149,6 +149,40 @@ class WakeRunnerTest {
         assertEquals(listOf("06:01", "06:03", "06:04"), m.rings.take(3))
     }
 
+    /** Half an hour before six: [steps] steps in the minutes [from]..[to] before the alarm. */
+    private fun halfHour(steps: Int, from: Int, to: Int) = (1..30).map { m ->
+        val walking = m in to..from
+        ActivitySample(six - m * 60L, if (walking) 1 else ActivitySample.KIND_SLEEP, 0, if (walking) steps else 0, 60, 0, 0, 0)
+    }
+
+    @Test
+    fun whoeverIsUpAlreadyHearsNoFurtherAlarm() {
+        // Smart Wake woke at 05:45, since then walking about
+        val m = Morning()
+        m.runner.start(5, afterAlarm = true)
+        m.run(5)
+        m.runner.onActivity(halfHour(steps = 30, from = 14, to = 2))
+        m.run(5 * 60)
+        assertTrue(m.rings.isEmpty())
+        assertEquals("du warst schon auf", m.ended)
+
+        // the bathroom at 05:35 and back to bed: keeps waking
+        val asleep = Morning()
+        asleep.runner.start(2, afterAlarm = true)
+        asleep.run(5)
+        asleep.runner.onActivity(halfHour(steps = 25, from = 25, to = 23))
+        asleep.run(5 * 60)
+        assertEquals(2, asleep.rings.size)
+
+        // a slow transfer: one more rings, then it is over
+        val late = Morning()
+        late.runner.start(5, afterAlarm = true)
+        late.run(60)
+        late.runner.onActivity(halfHour(steps = 30, from = 14, to = 2))
+        late.run(5 * 60)
+        assertEquals(1, late.rings.size)
+    }
+
     @Test
     fun neverTouchesTheUsersAlarms() {
         val full = Morning()
@@ -159,6 +193,7 @@ class WakeRunnerTest {
 
         val m = Morning()
         m.runner.start(5, afterAlarm = true)
+        m.run(15)
         val slot = m.strap.keys.single()
         // the user saves an alarm in the very slot the series uses
         m.runner.release(slot)
@@ -174,6 +209,7 @@ class WakeRunnerTest {
         val m = Morning()
         m.refusesDelete = true
         m.runner.start(2, afterAlarm = true)
+        m.run(15)
         m.runner.stop("ausgeschaltet")
         val asked = m.deletes
         repeat(20) { m.runner.onStrapAlarms(m.strap.values.toList()) }

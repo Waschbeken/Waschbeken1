@@ -266,6 +266,7 @@ fun HomeScreen(nav: NavHostController) {
                     de.waschbeken.heliolink.ui.events.QuickEntryCard(
                         state.dataVersion,
                         onShowAll = { nav.navigate(Routes.ENTRIES) },
+                        onShowEffects = { nav.navigate(Routes.EFFECTS) },
                         onOpenDayTag = { day, tag -> nav.navigate(Routes.dayTag(day.toEpochDay(), tag)) },
                     )
                 }

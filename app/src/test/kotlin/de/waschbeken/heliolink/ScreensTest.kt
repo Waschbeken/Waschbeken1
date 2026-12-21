@@ -167,6 +167,7 @@ class ScreensTest {
         app.repo.update { it.copy(workout = null) }
         settle()
         open(Routes.BODY, "05-koerper")
+        open(Routes.EFFECTS, "44-wirkung")
         // a day tag without a time: the differences and the guessed start
         if (name == "demo") {
             val taggedDay = java.time.LocalDate.now().minusDays(2)
