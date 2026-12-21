@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Opening HelioLink means: awake. Ends the long vibration of an alarm (see WakeBoost).
+        // Opening HelioLink means: awake. No more alarms after the one that rang (see WakeBoost).
         if (app.repo.state.value.wakeBoost) app.repo.controller?.stopWakeBoost()
         permissionGranted = hasBluetoothPermission()
         if (configured && permissionGranted) {

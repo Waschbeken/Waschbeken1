@@ -18,25 +18,25 @@ import de.waschbeken.heliolink.core.nextAlarm
 import java.time.ZonedDateTime
 
 /**
- * "Länger wecken": the strap's own alarm only buzzes briefly, and how long is up to its firmware.
- * Shortly after the alarm time the app therefore starts the strap's "find" vibration, which keeps
- * going until you are clearly awake – the phone is unlocked, HelioLink is opened, you get up and
- * walk a few steps, "Aus" in the notification – or the set minutes are over. The strap has no
- * button and does not report taps, so it cannot be stopped on the strap itself.
- * The strap's alarm stays as it is, so it still wakes you when the phone is not there.
+ * "Mehrere Wecker hintereinander": the strap's own alarm only buzzes briefly, and how long is up to
+ * its firmware. So after an alarm the app puts another one on the strap for the next minute, and
+ * another, until you are clearly awake – the phone is unlocked, HelioLink is opened, you get up and
+ * walk a few steps, "Aus" in the notification, the strap reports that it was tapped (see
+ * [de.waschbeken.heliolink.core.AlarmTap]) – or the set number is reached. The user's alarm stays as
+ * it is, so it still wakes when the phone is not there. The service does the ringing; here it is planned.
  */
 object WakeBoost {
     private const val REQUEST = 4322
     const val ACTION_FIRE = "de.waschbeken.heliolink.WAKE_BOOST"
     const val ACTION_STOP = "de.waschbeken.heliolink.WAKE_BOOST_STOP"
 
-    /** After the strap's own short buzz. */
+    /** The series starts this long after an alarm, in time for the next minute. */
     const val DELAY_SECONDS = 20L
 
     /** Steps counted by the strap since the start that count as "got up". */
     const val STEPS_TO_STOP = 12
 
-    private fun key(a: StrapAlarm) = "${a.position}:${a.hour}:${a.minute}"
+    private fun key(a: StrapAlarm) = de.waschbeken.heliolink.core.WakeSeries.key(a)
 
     /**
      * When the next boost starts, or null when it is off or no alarm is set. A one-time alarm is
@@ -115,10 +115,10 @@ object WakeBoost {
             context, REQUEST + 1, Intent(context, WakeBoostReceiver::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = "Aus: hier tippen, das Handy entsperren oder aufstehen und ein paar Schritte gehen"
+        val text = "Jede Minute klingelt noch einer. Aus: hier tippen, das Handy entsperren oder ein paar Schritte gehen"
         val n = NotificationCompat.Builder(context, Notifications.CHANNEL_WAKE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Wecker – der Strap vibriert")
+            .setContentTitle("Wecker")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -156,13 +156,13 @@ class WakeBoostReceiver : BroadcastReceiver() {
                     try {
                         app.prefs.wakeBoostAt = 0
                         val controller = app.repo.controller
-                        val minutes = app.prefs.alarmBoostMinutes
+                        val count = app.prefs.alarmBoostMinutes
                         when {
-                            minutes <= 0 -> Unit
-                            !WakeBoost.rang(context) -> app.repo.log("Wecker: zu dieser Zeit ist kein Wecker gestellt, kein langes Vibrieren")
-                            WakeBoost.phoneInUse(context) -> app.repo.log("Wecker: Handy ist in Benutzung, kein langes Vibrieren")
+                            count <= 0 -> Unit
+                            !WakeBoost.rang(context) -> app.repo.log("Wecker: zu dieser Zeit ist kein Wecker gestellt, kein weiterer")
+                            WakeBoost.phoneInUse(context) -> app.repo.log("Wecker: Handy ist in Benutzung, kein weiterer")
                             controller == null -> app.repo.log("Wecker: HelioLink lief nicht, nur der Strap-Wecker hat geweckt")
-                            else -> controller.startWakeBoost(minutes * 60)
+                            else -> controller.startWakeBoost(count, afterAlarm = true)
                         }
                         // The strap may have switched a one-time alarm off: read its list again.
                         controller?.refreshAlarms()

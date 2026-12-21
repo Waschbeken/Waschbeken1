@@ -106,6 +106,9 @@ sealed interface StrapEvent {
     data object FindAcknowledged : StrapEvent
     data object FindStoppedOnStrap : StrapEvent
 
+    /** The strap changed an alarm by itself, e.g. switched a one-time alarm off. */
+    data object AlarmChangedOnStrap : StrapEvent
+
     data class SyncProgress(val type: FetchType, val since: Long, val expectedBytes: Long, val receivedBytes: Long) : StrapEvent
     data class ActivityData(val samples: List<ActivitySample>) : StrapEvent
     data class StressData(val samples: List<StressSample>) : StrapEvent

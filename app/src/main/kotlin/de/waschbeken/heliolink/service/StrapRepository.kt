@@ -36,7 +36,7 @@ data class LiveWorkout(
 )
 
 data class StrapUiState(
-    /** "Länger wecken" is running: the strap vibrates until it is stopped. */
+    /** One alarm after the other rings on the strap until it is stopped (see [WakeBoost]). */
     val wakeBoost: Boolean = false,
     /** When the strap last reported its battery level (epoch ms), 0 = not yet. */
     val batteryAt: Long = 0,
@@ -112,8 +112,11 @@ interface StrapController {
     /** Tap test: records every message from the strap into [StrapRepository.trace] while on. */
     fun traceTaps(on: Boolean) {}
 
-    /** "Länger wecken": keeps the strap vibrating for up to [seconds] until it is stopped (see [WakeBoost]). */
-    fun startWakeBoost(seconds: Int) {}
+    /**
+     * Lets up to [count] more alarms ring on the strap, one a minute, until stopped (see [WakeBoost]).
+     * [afterAlarm]: an alarm of the user is ringing right now.
+     */
+    fun startWakeBoost(count: Int, afterAlarm: Boolean = false) {}
     fun stopWakeBoost() {}
 }
 

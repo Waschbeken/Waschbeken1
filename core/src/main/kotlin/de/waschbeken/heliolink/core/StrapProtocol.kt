@@ -73,7 +73,14 @@ class StrapProtocol(
     /** Must be repeated with [HeartRateMode.CONTINUE] about every 10 seconds, otherwise the strap stops. */
     fun setRealtimeHeartRate(mode: HeartRateMode) = sendChunked(Endpoint.HEART_RATE, byteArrayOf(0x04, mode.code))
 
-    fun findStrap(start: Boolean) = sendChunked(Endpoint.FIND_DEVICE, byteArrayOf(if (start) 0x03 else 0x06))
+    /** When the app last used the find vibration (epoch ms): the strap answers that with the same report as its own stop. */
+    var lastFindAt = 0L
+        private set
+
+    fun findStrap(start: Boolean) {
+        lastFindAt = System.currentTimeMillis()
+        sendChunked(Endpoint.FIND_DEVICE, byteArrayOf(if (start) 0x03 else 0x06))
+    }
 
     fun requestAlarms() = sendChunked(AlarmCodec.ENDPOINT, AlarmCodec.request())
 
@@ -241,7 +248,11 @@ class StrapProtocol(
     private fun handleAlarms(payload: ByteArray) {
         when (payload.u8(0)) {
             AlarmCodec.CMD_RESPONSE -> AlarmCodec.parse(payload)?.let { emit(StrapEvent.Alarms(it)) }
-            AlarmCodec.CMD_NOTIFY_CHANGE, AlarmCodec.CMD_CREATE_ACK, AlarmCodec.CMD_DELETE_ACK, AlarmCodec.CMD_UPDATE_ACK -> requestAlarms()
+            AlarmCodec.CMD_NOTIFY_CHANGE -> {
+                emit(StrapEvent.AlarmChangedOnStrap)
+                requestAlarms()
+            }
+            AlarmCodec.CMD_CREATE_ACK, AlarmCodec.CMD_DELETE_ACK, AlarmCodec.CMD_UPDATE_ACK -> requestAlarms()
         }
     }
 

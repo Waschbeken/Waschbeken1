@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 import java.time.ZonedDateTime
 
 /**
- * "Länger wecken": planned 20 s after the next alarm, started only when an alarm really rang and
+ * Several alarms in a row: planned 20 s after the next alarm, started only when an alarm really rang and
  * the phone is not in use, a one-time alarm only once.
  */
 @RunWith(AndroidJUnit4::class)
@@ -86,7 +86,7 @@ class WakeBoostTest {
         app.prefs.alarmBoostMinutes = 10
         alarmJustRang(StrapAlarm.EVERY_DAY)
         assertTrue(fire(strap))
-        assertEquals(listOf(600), strap.wakeStarts)
+        assertEquals(listOf(10), strap.wakeStarts)
         WakeBoostReceiver().onReceive(app, Intent(app, WakeBoostReceiver::class.java).setAction(WakeBoost.ACTION_STOP))
         assertEquals(1, strap.wakeStops)
     }
