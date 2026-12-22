@@ -237,6 +237,17 @@ class ScreensTest {
 
         open(Routes.RECORDING, "30-aufzeichnung")
         open(Routes.ALARMS, "31-wecker")
+        // trying out several alarms: counts down, and asks afterwards whether they were felt
+        app.repo.update { it.copy(wakeBoost = true, wakeTest = true, wakeNextAt = System.currentTimeMillis() / 1000 + 42) }
+        settle()
+        compose.onNode(hasText("Vibriert in", substring = true)).assertExists()
+        shot("31-wecker-test")
+        app.repo.update { it.copy(wakeBoost = false, wakeTest = false, wakeNextAt = 0) }
+        app.prefs.seriesAsk = true
+        settle()
+        click("Ja")
+        org.junit.Assert.assertTrue(app.prefs.seriesConfirmed)
+        org.junit.Assert.assertFalse(app.prefs.seriesAsk)
         open(Routes.alarm(0), "32-wecker-bearbeiten")
         open(Routes.alarm(-1), "33-wecker-neu")
         open(Routes.TOOLS_BREATHE, "34-atemuebung")

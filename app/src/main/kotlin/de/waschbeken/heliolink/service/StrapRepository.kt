@@ -38,6 +38,12 @@ data class LiveWorkout(
 data class StrapUiState(
     /** One alarm after the other rings on the strap until it is stopped (see [WakeBoost]). */
     val wakeBoost: Boolean = false,
+
+    /** It was started to try it out. */
+    val wakeTest: Boolean = false,
+
+    /** When the next of them rings (epoch seconds). */
+    val wakeNextAt: Long = 0,
     /** When the strap last reported its battery level (epoch ms), 0 = not yet. */
     val batteryAt: Long = 0,
     val link: LinkState = LinkState.DISCONNECTED,
@@ -117,6 +123,9 @@ interface StrapController {
      * [afterAlarm]: an alarm of the user is ringing right now.
      */
     fun startWakeBoost(count: Int, afterAlarm: Boolean = false) {}
+
+    /** The user is clearly awake: ends it unless it is a test. */
+    fun wokeUp() {}
     fun stopWakeBoost() {}
 }
 

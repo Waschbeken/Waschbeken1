@@ -414,6 +414,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         override val ready get() = connection?.state == LinkState.READY
         override fun send(alarm: StrapAlarm) { connection?.protocol?.setAlarm(alarm) }
         override fun delete(position: Int) { connection?.protocol?.deleteAlarm(position) }
+        override fun find(on: Boolean) { connection?.protocol?.findStrap(on) }
         override fun schedule(delayMs: Long?) {
             handler.removeCallbacks(wakeTick)
             if (delayMs != null) handler.postDelayed(wakeTick, delayMs)
@@ -426,7 +427,9 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         override fun setRingEnd(kind: String, seconds: Int) = prefs.setRingEnd(kind, seconds)
         override fun log(text: String) = repo.log(text)
 
-        override fun started(count: Int) {
+        override fun waitingFor(at: Long) = repo.update { it.copy(wakeNextAt = at) }
+
+        override fun started(count: Int, test: Boolean) {
             wakeLock.acquire((count + 3) * 60_000L)
             wakeStartSteps = null
             // Steps as the strap counts them: getting up ends the alarms.
@@ -435,18 +438,21 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
                 it.requestSteps()
                 if (it.trace == null) it.trace = wakeTrace
             }
-            repo.update { it.copy(wakeBoost = true) }
-            WakeBoost.notify(this@StrapService)
-            repo.log("Wecker: bis zu $count weitere, jede Minute einer")
+            prefs.seriesAsk = false
+            repo.update { it.copy(wakeBoost = true, wakeTest = test) }
+            // In a test the page itself shows what is going on.
+            if (!test) WakeBoost.notify(this@StrapService)
+            repo.log(if (test) "Wecker-Test: $count Wecker, jede Minute einer" else "Wecker: bis zu $count weitere, jede Minute einer")
         }
 
-        override fun ended(reason: String) {
+        override fun ended(reason: String, rang: Boolean) {
+            if (repo.state.value.wakeTest && rang) prefs.seriesAsk = true
             connection?.protocol?.let {
                 it.setRealtimeSteps(false)
                 if (it.trace === wakeTrace) it.trace = null
             }
             if (wakeLock.isHeld) wakeLock.release()
-            repo.update { it.copy(wakeBoost = false) }
+            repo.update { it.copy(wakeBoost = false, wakeTest = false, wakeNextAt = 0) }
             WakeBoost.cancelNotification(this@StrapService)
             repo.log("Wecker aus: $reason")
         }
@@ -455,13 +461,14 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
     /** Unlocking the phone means: awake. */
     private val unlockReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            handler.post { wake.stop("Handy entsperrt") }
+            handler.post { wake.awake("Handy entsperrt") }
         }
     }
 
     override fun startWakeBoost(count: Int, afterAlarm: Boolean) {
         handler.post {
-            wake.start(count, afterAlarm)
+            // Tried out are always the strap's own alarms; real mornings wait until those are confirmed.
+            wake.start(count, afterAlarm, byFind = afterAlarm && !prefs.seriesConfirmed)
             // Its latest minutes tell whether you were up already.
             if (afterAlarm && wake.running) sync(full = false)
         }
@@ -471,10 +478,14 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         handler.post { wake.stop("ausgeschaltet") }
     }
 
+    override fun wokeUp() {
+        handler.post { wake.awake("HelioLink geöffnet") }
+    }
+
     /** A report of the strap that may be the end of a ringing alarm. */
     private fun onRingReport(kind: String) {
-        // The find vibration the app itself uses ends with the same report.
-        if (System.currentTimeMillis() - (connection?.protocol?.lastFindAt ?: 0) < 10_000) return
+        // The find vibration the app uses for other things ends with the same report.
+        if (!wake.vibrating && System.currentTimeMillis() - (connection?.protocol?.lastFindAt ?: 0) < 10_000) return
         wake.onReport(kind, prefs.wakeBoostAt.takeIf { it > 0 }?.let { it / 1000 - WakeBoost.DELAY_SECONDS })
     }
 
@@ -483,7 +494,7 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
         if (!wake.running) return
         val start = wakeStartSteps
         if (start == null || steps < start) wakeStartSteps = steps
-        else if (steps - start >= WakeBoost.STEPS_TO_STOP) wake.stop("aufgestanden (${steps - start} Schritte)")
+        else if (steps - start >= WakeBoost.STEPS_TO_STOP) wake.awake("aufgestanden (${steps - start} Schritte)")
     }
 
     override fun findStrap() {
@@ -865,9 +876,9 @@ class StrapService : Service(), StrapController, StrapConnection.Listener {
             is StrapEvent.FindAcknowledged -> repo.log("Strap vibriert")
             is StrapEvent.FindStoppedOnStrap -> {
                 if (!wake.running) repo.log("Suche am Strap beendet")
-                onRingReport("find")
+                onRingReport(de.waschbeken.heliolink.core.FIND)
             }
-            is StrapEvent.AlarmChangedOnStrap -> onRingReport("alarm")
+            is StrapEvent.AlarmChangedOnStrap -> onRingReport(de.waschbeken.heliolink.core.ALARM)
             is StrapEvent.SyncProgress -> repo.update {
                 val pct = if (event.expectedBytes > 0) (event.receivedBytes * 100 / event.expectedBytes).coerceAtMost(100) else 0
                 it.copy(syncing = true, syncText = "${event.type.label}: $pct %")

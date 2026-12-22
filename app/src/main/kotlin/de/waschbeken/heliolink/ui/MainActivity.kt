@@ -284,7 +284,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Opening HelioLink means: awake. No more alarms after the one that rang (see WakeBoost).
-        if (app.repo.state.value.wakeBoost) app.repo.controller?.stopWakeBoost()
+        if (app.repo.state.value.wakeBoost) app.repo.controller?.wokeUp()
         permissionGranted = hasBluetoothPermission()
         if (configured && permissionGranted) {
             if (app.repo.controller == null) StrapService.start(this) else app.repo.controller?.refresh()

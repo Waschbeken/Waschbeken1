@@ -327,6 +327,19 @@ class Prefs(context: Context) : SyncCursor {
         get() = sp.getLong("awake_day", 0)
         set(v) = edit { putLong("awake_day", v) }
 
+    /**
+     * Whether the user felt the strap's own alarms in the test. Until then the find vibration does
+     * the waking, which is known to work.
+     */
+    var seriesConfirmed: Boolean
+        get() = sp.getBoolean("series_confirmed", false)
+        set(v) = edit { putBoolean("series_confirmed", v) }
+
+    /** A test ended after something should have vibrated: ask whether it did. */
+    var seriesAsk: Boolean
+        get() = sp.getBoolean("series_ask", false)
+        set(v) = edit { putBoolean("series_ask", v) }
+
     /** Alarms ("slot:hour:minute") the app put on the strap for that and has not seen gone yet. */
     var wakeAlarms: Set<String>
         get() = sp.getStringSet("wake_alarms", emptySet()).orEmpty()
