@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.WakeServiceTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-22T02:07:27.961Z" hostname="ip-10-0-141-121" time="0.046">
+  <properties/>
+  <testcase name="withoutAConnectionItStaysAtTheUsersAlarm" classname="de.waschbeken.heliolink.WakeServiceTest" time="0.046"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

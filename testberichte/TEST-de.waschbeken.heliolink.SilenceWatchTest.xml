@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="de.waschbeken.heliolink.SilenceWatchTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T02:07:14.715Z" hostname="ip-10-0-141-121" time="0.095">
+  <properties/>
+  <testcase name="quietWhenPausedOrSwitchedOff" classname="de.waschbeken.heliolink.SilenceWatchTest" time="0.036"/>
+  <testcase name="toldOnceUntilTheStrapDeliversAgain" classname="de.waschbeken.heliolink.SilenceWatchTest" time="0.038"/>
+  <testcase name="plansTheNextCheckItself" classname="de.waschbeken.heliolink.SilenceWatchTest" time="0.02"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
