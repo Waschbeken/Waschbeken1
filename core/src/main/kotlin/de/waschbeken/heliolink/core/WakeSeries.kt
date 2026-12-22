@@ -24,11 +24,8 @@ object WakeSeries {
     fun alarm(position: Int, at: ZonedDateTime) =
         StrapAlarm(position, enabled = true, smart = false, hour = at.hour, minute = at.minute, repetition = 0)
 
-    /**
-     * Up to two free slots, from the last one, which users reach last. Two, so the next alarm does
-     * not overwrite the one that is still ringing.
-     */
-    fun freeSlots(used: Set<Int>): List<Int> = (StrapAlarm.SLOTS - 1 downTo 0).filter { it !in used }.take(2)
+    /** Free slots from the first one, like the user's own alarms, of which the strap is known to take them. */
+    fun freeSlots(used: Set<Int>): List<Int> = (0 until StrapAlarm.SLOTS).filter { it !in used }
 
     /** "slot:hour:minute", to tell the alarms of the series from the user's. */
     fun key(a: StrapAlarm) = "${a.position}:${a.hour}:${a.minute}"
@@ -73,10 +70,19 @@ object AlarmTap {
 /**
  * Runs the series. Everything it needs from the phone and the strap comes through [Port]; all calls
  * come from one thread.
+ *
+ * It rings with alarms of the strap, or – [byFind] – with the find vibration: 40 seconds of every
+ * minute, below the 60 seconds after which the strap ends that by itself. The second way is used as
+ * long as nobody has confirmed that the first one works, and when the strap does not take an alarm.
  */
 class WakeRunner(private val port: Port) {
     companion object {
         const val FIRST_PAUSE_MS = 15_000L
+
+        /** After this the strap must have listed an alarm it was sent. */
+        const val CHECK_MS = 8_000L
+        const val FIND_ON_MS = 40_000L
+        const val FIND_OFF_MS = 20_000L
     }
 
     interface Port {
@@ -88,6 +94,9 @@ class WakeRunner(private val port: Port) {
         val ready: Boolean
         fun send(alarm: StrapAlarm)
         fun delete(position: Int)
+
+        /** The find vibration. */
+        fun find(on: Boolean)
 
         /** Calls [tick] after [delayMs]; replaces the call planned before, null only cancels it. */
         fun schedule(delayMs: Long?)
@@ -101,15 +110,36 @@ class WakeRunner(private val port: Port) {
         /** Remembered: longest time until the strap reported the end of an alarm, per kind of report (see [AlarmTap]). */
         fun ringEnd(kind: String): Int
         fun setRingEnd(kind: String, seconds: Int)
-        fun started(count: Int)
-        fun ended(reason: String)
+        fun started(count: Int, test: Boolean)
+
+        /** The next one rings at [at] (epoch seconds). */
+        fun waitingFor(at: Long)
+
+        /** [rang]: at least one was due. */
+        fun ended(reason: String, rang: Boolean)
         fun log(text: String)
     }
 
     var running = false
         private set
+
+    /** Just trying it out: whether you are awake does not matter then. */
+    var test = false
+        private set
+    private var byFind = false
+
+    /** Epoch milliseconds since when the find vibration runs, 0 = not. */
+    private var findSince = 0L
+
+    /** The find vibration of the series runs right now. */
+    val vibrating get() = findSince != 0L
     private var left = 0
     private var slots = emptyList<Int>()
+
+    /** The alarm just sent, until the strap has listed it. */
+    private var unchecked: StrapAlarm? = null
+    private var listed = false
+    private var refused = 0
 
     /** When the last alarm began to ring and when the one waiting on the strap will (epoch seconds, 0 = none). */
     private var last = 0L
@@ -118,6 +148,7 @@ class WakeRunner(private val port: Port) {
 
     /** The user's alarm the series follows (epoch seconds), 0 = just trying it out. */
     private var followed = 0L
+    private var rang = false
 
     /** An alarm (epoch seconds) that was tapped off before the series started. */
     private var tappedOff = 0L
@@ -125,21 +156,26 @@ class WakeRunner(private val port: Port) {
     /** Our own changes make the strap report changed alarms, too. */
     private var lastWrite = 0L
 
-    /** [afterAlarm]: an alarm of the user began to ring this minute. */
-    fun start(count: Int, afterAlarm: Boolean) {
+    /** [afterAlarm]: an alarm of the user began to ring this minute, otherwise it is a test. */
+    fun start(count: Int, afterAlarm: Boolean, byFind: Boolean = false) {
         val now = port.now / 1000
         if (count <= 0) return
         if (!port.ready) return port.log("Wecker: Strap nicht verbunden, es bleibt bei einem Wecker")
         if (afterAlarm && tappedOff == now / 60 * 60) return port.log("Wecker: schon am Strap angetippt, kein weiterer")
         if (!running) slots = WakeSeries.freeSlots(port.usedSlots())
-        if (slots.isEmpty()) return port.log("Wecker: alle ${StrapAlarm.SLOTS} Weckerplätze belegt, es bleibt bei einem Wecker")
+        endFind()
+        this.byFind = byFind || slots.isEmpty()
         running = true
+        test = !afterAlarm
         left = count
+        unchecked = null
+        refused = 0
+        rang = false
         followed = if (afterAlarm) now / 60 * 60 else 0
         last = followed
         next = 0
         giveUp = now + (count + 1) * 60L
-        port.started(count)
+        port.started(count, test)
         // A moment for the strap's latest minutes to arrive: whoever is up already hears no further alarm.
         if (afterAlarm) port.schedule(FIRST_PAUSE_MS) else tick()
     }
@@ -149,36 +185,88 @@ class WakeRunner(private val port: Port) {
         if (running && followed > 0 && WakeSeries.wasUp(samples, followed)) stop("du warst schon auf")
     }
 
-    /** Sends the next alarm, always shortly after the one before began to ring. */
     fun tick() {
         if (!running) return
+        if (findSince != 0L) {
+            endFind()
+            return if (left <= 0) stop("das war der letzte") else port.schedule(FIND_OFF_MS)
+        }
+        val sent = unchecked
+        if (sent != null) {
+            unchecked = null
+            if (listed) return port.schedule((next + if (left > 0) WakeSeries.SEND_AFTER_SECONDS else 60) * 1000 - port.now)
+            port.log("Wecker: Strap hat Platz ${sent.position + 1} nicht angenommen")
+            left++
+            refused++
+            next = 0
+            slots = slots - sent.position
+            if (slots.isEmpty() || refused >= 2) {
+                port.log("Wecker: weiter mit der Such-Vibration")
+                byFind = true
+            }
+        }
         if (left <= 0) return stop("das war der letzte")
         val now = port.now / 1000
         if (now >= giveUp) return stop("Zeit abgelaufen")
         if (!port.ready) return port.schedule(5_000)
-        if (slots.isEmpty()) return stop("kein Weckerplatz mehr frei")
+        if (byFind) vibrate() else sendNext(now)
+    }
+
+    private fun vibrate() {
+        findSince = port.now
+        rang = true
+        left--
+        port.waitingFor(port.now / 1000)
+        port.find(true)
+        port.schedule(FIND_ON_MS)
+    }
+
+    private fun endFind() {
+        if (findSince == 0L) return
+        findSince = 0
+        if (port.ready) port.find(false)
+    }
+
+    /** Sends the next alarm, always shortly after the one before began to ring. */
+    private fun sendNext(now: Long) {
+        if (slots.isEmpty()) {
+            byFind = true
+            return vibrate()
+        }
         if (next in 1..now) last = next
         val at = WakeSeries.nextRing(now)
-        val alarm = WakeSeries.alarm(slots[left % slots.size], java.time.Instant.ofEpochSecond(at).atZone(port.zone))
+        // Two slots in turn, so the next alarm does not overwrite the one that is still ringing.
+        val alarm = WakeSeries.alarm(slots[left % minOf(2, slots.size)], java.time.Instant.ofEpochSecond(at).atZone(port.zone))
         port.ownAlarms = port.ownAlarms.filterNot { it.startsWith("${alarm.position}:") }.toSet() + WakeSeries.key(alarm)
         lastWrite = port.now
+        unchecked = alarm
+        listed = false
         port.send(alarm)
         next = at
         left--
-        // after the last one: let it ring before cleaning up
-        port.schedule((at + if (left > 0) WakeSeries.SEND_AFTER_SECONDS else 60) * 1000 - port.now)
+        port.waitingFor(at)
+        port.schedule(CHECK_MS)
     }
 
     fun stop(reason: String) {
         if (!running) return
+        val due = rang || next in 1..port.now / 1000 || (last > 0 && last != followed)
         running = false
+        test = false
+        endFind()
         left = 0
         slots = emptyList()
+        unchecked = null
         last = 0
         next = 0
         port.schedule(null)
         remove(port.ownAlarms.mapNotNull { it.substringBefore(':').toIntOrNull() })
-        port.ended(reason)
+        port.ended(reason, due)
+    }
+
+    /** You are clearly awake; a test goes on. */
+    fun awake(reason: String) {
+        if (!test) stop(reason)
     }
 
     /** Without a connection they stay remembered and are removed once the strap lists them again. */
@@ -190,7 +278,9 @@ class WakeRunner(private val port: Port) {
 
     /** The strap's list of alarms. Returns the user's; those of the series are kept apart and removed once it is over. */
     fun onStrapAlarms(alarms: List<StrapAlarm>): List<StrapAlarm> {
-        val (own, users) = alarms.partition { WakeSeries.isOwn(it, port.ownAlarms, slots) }
+        unchecked?.let { sent -> if (alarms.any { it.enabled && WakeSeries.key(it) == WakeSeries.key(sent) }) listed = true }
+        // While the series runs its two slots are its own, whatever time the strap still lists there.
+        val (own, users) = alarms.partition { WakeSeries.isOwn(it, port.ownAlarms, if (byFind) emptyList() else slots.take(2)) }
         if (!running && port.ownAlarms.isNotEmpty()) {
             port.ownAlarms = own.map { WakeSeries.key(it) }.toSet()
             // Not again and again, should the strap refuse.
@@ -202,6 +292,7 @@ class WakeRunner(private val port: Port) {
     /** The user saved an alarm in this slot: it is theirs now. */
     fun release(position: Int) {
         slots = slots - position
+        if (unchecked?.position == position) listed = true
         if (port.ownAlarms.any { it.startsWith("$position:") }) {
             port.ownAlarms = port.ownAlarms.filterNot { it.startsWith("$position:") }.toSet()
         }
@@ -213,6 +304,11 @@ class WakeRunner(private val port: Port) {
      * follow (epoch seconds), if it has not started yet.
      */
     fun onReport(kind: String, userAlarm: Long?) {
+        if (byFind && running) {
+            // We end it long before the strap would: an end in between came from the wrist.
+            if (kind == FIND && findSince != 0L && port.now - findSince in 3_000..FIND_ON_MS - 2_000) stop("am Strap gestoppt")
+            return
+        }
         // an answer to what the app itself just did
         if (port.now - lastWrite < 3_000) return
         val now = port.now / 1000
@@ -232,3 +328,7 @@ class WakeRunner(private val port: Port) {
         if (learned != longest) port.setRingEnd(kind, learned)
     }
 }
+
+/** Kinds of reports for [WakeRunner.onReport]: the find vibration ended, an alarm changed. */
+const val FIND = "find"
+const val ALARM = "alarm"

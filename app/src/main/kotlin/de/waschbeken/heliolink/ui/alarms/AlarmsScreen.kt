@@ -198,7 +198,7 @@ fun AlarmsScreen(nav: NavHostController) {
                     }
                 }
             }
-            item { MoreAlarms(app, state.connected, state.wakeBoost, free != null, tick) }
+            item { MoreAlarms(app, state, tick) }
             if (!state.connected) {
                 item {
                     Panel {
@@ -258,13 +258,15 @@ private const val TEST_ALARMS = 3
 
 /**
  * "Mehrere Wecker hintereinander": after an alarm another one rings every minute until stopped, at
- * most the chosen number (see [de.waschbeken.heliolink.service.WakeBoost]). They need a free slot on
- * the strap. "Testen" lets three ring now.
+ * most the chosen number (see [de.waschbeken.heliolink.service.WakeBoost]). "Testen" lets three
+ * alarms of the strap ring and asks afterwards whether they were felt; until then the find
+ * vibration wakes instead.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MoreAlarms(app: HelioApp, connected: Boolean, running: Boolean, slotFree: Boolean, tick: Int) {
-    val count = app.prefs.alarmBoostMinutes.also { tick }
+private fun MoreAlarms(app: HelioApp, state: de.waschbeken.heliolink.service.StrapUiState, tick: Int) {
+    val prefs = app.prefs.also { tick }
+    val count = prefs.alarmBoostMinutes
     Panel {
         Text("Mehrere Wecker hintereinander", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,30 +274,65 @@ private fun MoreAlarms(app: HelioApp, connected: Boolean, running: Boolean, slot
                 FilterChip(
                     selected = count == n,
                     onClick = {
-                        app.prefs.alarmBoostMinutes = n
+                        prefs.alarmBoostMinutes = n
                         kotlin.concurrent.thread(name = "plan-alarms") { de.waschbeken.heliolink.service.WakeBoost.schedule(app) }
                     },
                     label = { Text(label) },
                 )
             }
         }
+        when {
+            state.wakeBoost -> RunningSeries(state) { app.repo.controller?.stopWakeBoost() }
+            prefs.seriesAsk -> {
+                Text("Hat der Strap beim Test vibriert?", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Ja" to true, "Nein" to false).forEach { (label, felt) ->
+                        OutlinedButton(onClick = {
+                            prefs.seriesConfirmed = felt
+                            prefs.seriesAsk = false
+                            app.repo.log("Wecker-Test: vibriert laut Antwort ${label.lowercase()}")
+                        }) { Text(label) }
+                    }
+                }
+            }
+            else -> {
+                Text(
+                    if (count > 0) "Jede Minute vibriert der Strap noch einmal, bis du das Handy entsperrst oder ein paar Schritte gehst."
+                    else "Es klingelt nur der gestellte Wecker.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { app.repo.controller?.startWakeBoost(TEST_ALARMS) }, enabled = state.connected) { Text("Testen (4 min)") }
+            }
+        }
+    }
+}
+
+/** What happens next, second by second; the screen stays on while trying it out. */
+@Composable
+private fun RunningSeries(state: de.waschbeken.heliolink.service.StrapUiState, onStop: () -> Unit) {
+    var now by remember { mutableStateOf(System.currentTimeMillis() / 1000) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis() / 1000
+            delay(500)
+        }
+    }
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(state.wakeTest) {
+        view.keepScreenOn = state.wakeTest
+        onDispose { view.keepScreenOn = false }
+    }
+    val wait = state.wakeNextAt - now
+    Text(if (wait > 0) "Vibriert in $wait s" else "Vibriert jetzt", style = MaterialTheme.typography.headlineSmall)
+    if (state.wakeTest) {
         Text(
-            when {
-                running -> "Lass den ersten ausklingen und tippe beim zweiten den Strap an, bis er aufhört. Dann darf kein dritter kommen."
-                !slotFree -> "Dafür muss ein Weckerplatz frei sein."
-                count > 0 -> "Jede Minute klingelt noch einer, bis du das Handy entsperrst oder ein paar Schritte gehst. " +
-                    "Ob Antippen am Strap auch reicht, zeigt der Test."
-                else -> "Es klingelt nur der gestellte Wecker."
-            },
+            "Lass das erste Mal ausklingen. Tippe beim zweiten auf den Strap, bis er aufhört – dann darf kein drittes kommen.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (running) {
-            Button(onClick = { app.repo.controller?.stopWakeBoost() }) { Text("Wecker stoppen") }
-        } else {
-            TextButton(onClick = { app.repo.controller?.startWakeBoost(TEST_ALARMS) }, enabled = connected && slotFree) { Text("Testen (3 min)") }
-        }
     }
+    Button(onClick = onStop) { Text("Stoppen") }
 }
 
 @Composable

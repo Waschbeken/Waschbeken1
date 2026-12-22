@@ -32,20 +32,37 @@ class WakeRunnerTest {
         private var ringing = six
         val runner = WakeRunner(this)
 
-        override fun send(alarm: StrapAlarm) { check(ready); strap[alarm.position] = alarm }
+        /** Slots the strap does not take. */
+        var refuses = emptySet<Int>()
+        /** Seconds the find vibration ran, and when it is tapped off. */
+        var vibrated = 0
+        private var finding = false
+        var finds = 0
+        var waiting = 0L
+        var rangBefore: Boolean? = null
+
+        override fun send(alarm: StrapAlarm) {
+            check(ready)
+            if (alarm.position !in refuses) strap[alarm.position] = alarm
+            runner.onStrapAlarms(strap.values.toList())
+        }
         override fun delete(position: Int) { deletes++; if (!refusesDelete) strap.remove(position) }
+        override fun find(on: Boolean) { check(ready); if (on) finds++; finding = on; if (!on) runner.onReport(FIND, null) }
+        fun tapFind() { finding = false; runner.onReport(FIND, null) }
+        override fun waitingFor(at: Long) { waiting = at }
         override fun schedule(delayMs: Long?) { timer = delayMs?.let { now + it } }
         override fun usedSlots() = users
         override fun ringEnd(kind: String) = ends[kind] ?: 0
         override fun setRingEnd(kind: String, seconds: Int) { ends[kind] = seconds }
-        override fun started(count: Int) = Unit
-        override fun ended(reason: String) { ended = reason }
+        override fun started(count: Int, test: Boolean) = Unit
+        override fun ended(reason: String, rang: Boolean) { ended = reason; rangBefore = rang }
         override fun log(text: String) { logs += text }
 
         fun clock(s: Long) = "%02d:%02d".format(Instant.ofEpochSecond(s).atZone(zone).hour, Instant.ofEpochSecond(s).atZone(zone).minute)
 
         fun run(seconds: Int, each: (Long) -> Unit = {}) = repeat(seconds) {
             now += 1000
+            if (finding) vibrated++
             val s = now / 1000
             val t = Instant.ofEpochSecond(s).atZone(zone)
             if (t.second == 0) strap.values.toList().filter { it.enabled && it.hour == t.hour && it.minute == t.minute }.forEach {
@@ -187,9 +204,11 @@ class WakeRunnerTest {
     fun neverTouchesTheUsersAlarms() {
         val full = Morning()
         full.users = (0..9).toSet()
-        full.runner.start(5, afterAlarm = true)
-        assertFalse(full.runner.running)
-        assertTrue(full.logs.single().contains("belegt"))
+        full.runner.start(2, afterAlarm = true)
+        full.run(5 * 60)
+        // no slot for an alarm: it vibrates all the same
+        assertEquals(2, full.finds)
+        assertTrue(full.strap.isEmpty())
 
         val m = Morning()
         m.runner.start(5, afterAlarm = true)
@@ -214,5 +233,71 @@ class WakeRunnerTest {
         val asked = m.deletes
         repeat(20) { m.runner.onStrapAlarms(m.strap.values.toList()) }
         assertEquals(asked, m.deletes)
+    }
+
+    @Test
+    fun aRefusedSlotIsReplacedAndThenTheFindVibration() {
+        val m = Morning()
+        m.refuses = setOf(1)
+        m.runner.start(3, afterAlarm = true)
+        m.run(6 * 60)
+        assertEquals(3, m.rings.size, "${m.rings} ${m.logs}")
+        assertTrue(m.logs.any { "Platz 2 nicht angenommen" in it })
+        assertEquals(0, m.finds)
+
+        val never = Morning()
+        never.refuses = (0..9).toSet()
+        never.runner.start(3, afterAlarm = true)
+        never.run(6 * 60)
+        assertTrue(never.rings.isEmpty())
+        assertEquals(3, never.finds)
+        assertEquals("das war der letzte", never.ended)
+    }
+
+    @Test
+    fun vibratesFortySecondsAMinuteUntilStopped() {
+        val m = Morning()
+        m.runner.start(3, afterAlarm = true, byFind = true)
+        m.run(5 * 60)
+        assertEquals(3, m.finds)
+        assertEquals(3 * 40, m.vibrated)
+        assertEquals("das war der letzte", m.ended)
+        assertTrue(m.strap.isEmpty())
+
+        // tapped off in the second round: its own ending does not count, this does
+        val tapped = Morning()
+        tapped.runner.start(5, afterAlarm = true, byFind = true)
+        var second = 0L
+        tapped.run(5 * 60) {
+            if (tapped.finds == 2 && second == 0L) second = it
+            if (second != 0L && it == second + 10) tapped.tapFind()
+        }
+        assertEquals(2, tapped.finds)
+        assertEquals("am Strap gestoppt", tapped.ended)
+
+        // unlocking stops the vibration at once
+        val unlocked = Morning()
+        unlocked.runner.start(5, afterAlarm = true, byFind = true)
+        unlocked.run(5 * 60) { if (it == six + 45) unlocked.runner.awake("Handy entsperrt") }
+        assertEquals(1, unlocked.finds)
+        assertTrue(unlocked.vibrated < 15, "${unlocked.vibrated}")
+    }
+
+    @Test
+    fun aTestGoesOnWhenThePhoneIsUnlocked() {
+        val m = Morning()
+        m.now = (six + 5) * 1000
+        m.runner.start(3, afterAlarm = false)
+        assertEquals(six + 60, m.waiting)
+        m.run(10 * 60) { if (it == six + 40) m.runner.awake("Handy entsperrt") }
+        assertEquals(3, m.rings.size)
+        assertEquals(true, m.rangBefore)
+        // stopped before anything was due: nothing to ask about
+        val early = Morning()
+        early.now = (six + 5) * 1000
+        early.runner.start(3, afterAlarm = false)
+        early.run(20)
+        early.runner.stop("ausgeschaltet")
+        assertEquals(false, early.rangBefore)
     }
 }

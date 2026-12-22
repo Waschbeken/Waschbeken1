@@ -1,5 +1,10 @@
 # Was ist neu in HelioLink
 
+## 1.0.55
+- Wecker-Test repariert: Er brach ab, sobald das Handy entsperrt oder die App wieder geöffnet wurde, und zeigte nicht, dass er bis zur nächsten vollen Minute wartet. Jetzt zählt er herunter, der Bildschirm bleibt an, und nur „Stoppen“ beendet ihn.
+- Danach fragt HelioLink, ob der Strap vibriert hat. Bis du „Ja“ sagst, weckt morgens nach deinem Wecker die Such-Vibration: jede Minute 40 Sekunden, bis du auf bist.
+- Nimmt der Strap einen der zusätzlichen Wecker nicht an, probiert die App einen anderen Platz und danach die Such-Vibration. Es muss dafür kein Weckerplatz mehr frei sein.
+
 ## 1.0.54
 - Wecker: „Mehrere Wecker hintereinander“ ersetzt „Länger wecken“. Nach deinem Wecker klingelt jede Minute noch einer, höchstens 2, 5 oder 10 – als echte Wecker des Straps statt der Such-Vibration, die offenbar schon nach einer Minute aufhörte.
 - Schluss ist, sobald du das Handy entsperrst, HelioLink öffnest, ein paar Schritte gehst oder in der Benachrichtigung auf „Aus“ tippst. Der schon wartende Wecker wird dann vom Strap gelöscht.

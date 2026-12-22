@@ -21,6 +21,7 @@ class FakeStrap(val app: HelioApp) : StrapController {
     }
     override fun startWakeBoost(count: Int, afterAlarm: Boolean) { wakeStarts += count }
     override fun stopWakeBoost() { wakeStops++ }
+    override fun wokeUp() = Unit
     override fun syncNow() = Unit
     override fun probeSleepCode() = Unit
     override fun saveAlarm(alarm: StrapAlarm, label: String) = Unit

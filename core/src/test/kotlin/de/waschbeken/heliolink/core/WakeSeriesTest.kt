@@ -21,9 +21,9 @@ class WakeSeriesTest {
     }
 
     @Test
-    fun usesTheLastFreeSlots() {
-        assertEquals(listOf(9, 8), WakeSeries.freeSlots(setOf(0, 1)))
-        assertEquals(listOf(7, 3), WakeSeries.freeSlots((0..9).toSet() - setOf(3, 7)))
+    fun usesFreeSlotsInTheOrderOfTheUsersAlarms() {
+        assertEquals((2..9).toList(), WakeSeries.freeSlots(setOf(0, 1)))
+        assertEquals(listOf(3, 7), WakeSeries.freeSlots((0..9).toSet() - setOf(3, 7)))
         assertEquals(listOf(4), WakeSeries.freeSlots((0..9).toSet() - 4))
         assertTrue(WakeSeries.freeSlots((0..9).toSet()).isEmpty())
     }
